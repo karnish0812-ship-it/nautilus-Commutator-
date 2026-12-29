@@ -9,6 +9,7 @@ import {
   ROTOR_CONFIG,
   FLOW_CONFIG,
   BATTERY_CONFIG,
+  LEVELS,
   INITIAL_STATE,
 } from "./config.js";
 
@@ -93,7 +94,7 @@ const gameState = {
   overheating: false,
 
   // Extension slots
-  levels: [],
+  levels: LEVELS,
   interrupts: [],
   activeInterrupt: null,
   hooks: {
@@ -265,6 +266,10 @@ function syncOverlayUI() {
   }
 }
 
+function getActiveLevel() {
+  return LEVELS[Math.max(0, Math.min(LEVELS.length - 1, gameState.level - 1))];
+}
+
 function updateHUD() {
   const pct = Math.round(Math.max(0, Math.min(100, gameState.dcFlow)));
   dom.hudLevel.textContent = `L${String(gameState.level).padStart(2, "0")}`;
@@ -276,6 +281,10 @@ function updateHUD() {
   dom.hudState.textContent = gameState.paused ? "PAUSE" : gameState.mode;
   if (dom.hudFlowPill) {
     dom.hudFlowPill.dataset.aligned = String(gameState.aligned);
+  }
+  if (dom.hudBottom && gameState.mode === STATES.PLAY) {
+    // 3-second guided hint strip at start of play
+    dom.hudBottom.hidden = gameState.elapsed >= 3.0;
   }
   if (dom.btnMute) {
     dom.btnMute.classList.toggle("is-muted", gameState.muted);
@@ -347,11 +356,12 @@ function update(dt) {
     if (s.x > CANVAS.WIDTH + 6) s.x = -6;
   }
 
-  // Spin rotor gently in menu, calm Level 1 speed in play
+  // Spin rotor gently in menu, guided Level 1 config in play
   if (gameState.mode === STATES.PLAY && !gameState.paused) {
+    const lvl = getActiveLevel();
     gameState.elapsed += dt;
     gameState.idleTime += dt;
-    gameState.rotorAngle += ROTOR_CONFIG.baseSpinSpeed * dt;
+    gameState.rotorAngle += lvl.rotorSpeed * dt;
     gameState.aligned = computeAlignment();
 
     // Slow passive trickle recharge when idle and not overheating
@@ -381,12 +391,12 @@ function update(dt) {
 
     // DC Flow gauge (0-100): steady climb when aligned, slow drain when misaligned
     if (gameState.aligned) {
-      gameState.dcFlow = Math.min(100, gameState.dcFlow + FLOW_CONFIG.climbRate * dt);
+      gameState.dcFlow = Math.min(100, gameState.dcFlow + lvl.climbRate * dt);
       if (gameState.dcFlow >= FLOW_CONFIG.smoothThreshold) {
         gameState.pulsePhase = (gameState.pulsePhase + dt * 0.65) % 1;
       }
     } else {
-      gameState.dcFlow = Math.max(0, gameState.dcFlow - FLOW_CONFIG.drainRate * dt);
+      gameState.dcFlow = Math.max(0, gameState.dcFlow - lvl.drainRate * dt);
     }
     gameState.sync = gameState.dcFlow;
 
@@ -395,6 +405,9 @@ function update(dt) {
       gameState.amberFlash = 1;
       spawnFlipSparks();
       gameState.setState(STATES.LOSE);
+    } else if (gameState.elapsed >= lvl.targetTime) {
+      // Reward reaching the target timer with a clean WIN screen
+      gameState.setState(STATES.WIN);
     }
 
     if (typeof gameState.hooks.onUpdate === "function") {

@@ -82,6 +82,24 @@ export const BATTERY_CONFIG = Object.freeze({
   interpSpeed: 6.5, // smoothing factor for displayed battery values
 });
 
+/**
+ * Level definitions - Level 1 is a 40s guided easy starter.
+ */
+export const LEVELS = Object.freeze([
+  Object.freeze({
+    id: 1,
+    name: "Guided Starter",
+    targetTime: 40, // seconds to survive for WIN
+    commutators: 1,
+    nodes: 2,
+    rotorSpeed: 0.58, // gentle spin speed (rad/s)
+    depthGradient: false, // zero crushing depth gradients
+    dashPenalties: false, // disabled so players focus solely on DC flow
+    climbRate: 18,
+    drainRate: 11,
+  }),
+]);
+
 export const INITIAL_STATE = Object.freeze({
   level: 1,
   maxLevels: 5,
