@@ -91,6 +91,7 @@ export const DASH_CONFIG = Object.freeze({
 
 /**
  * Level definitions - Level 1 is a 40s guided easy starter.
+ * Level 2 is a 50s stage with a gentle rising depth gradient & ballast vent (hold S).
  */
 export const LEVELS = Object.freeze([
   Object.freeze({
@@ -104,6 +105,26 @@ export const LEVELS = Object.freeze([
     dashPenalties: false, // disabled so players focus solely on DC flow
     climbRate: 18,
     drainRate: 11,
+    depthRiseRate: 0,
+    ventPushRate: 0,
+    ventFlowCost: 0,
+    chevronThreshold: 65,
+  }),
+  Object.freeze({
+    id: 2,
+    name: "Abyssal Gradient",
+    targetTime: 50, // 50s stage with active dual-battery dashes & gentle depth gradient
+    commutators: 1,
+    nodes: 2,
+    rotorSpeed: 0.72,
+    depthGradient: true,
+    dashPenalties: true,
+    climbRate: 17,
+    drainRate: 13,
+    depthRiseRate: 3.4, // % pressure per second rising from the abyssal floor
+    ventPushRate: 16, // % pressure pushed down per second while holding S
+    ventFlowCost: 9, // % DC Flow traded per second while holding S
+    chevronThreshold: 65, // amber chevrons telegraph past 65%
   }),
 ]);
 

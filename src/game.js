@@ -96,8 +96,13 @@ const gameState = {
 
   // Phase 06 high-speed ballast dash state
   dashTimer: 0,
+  dashCooldown: 0,
   invulnerable: false,
   lowPowerFlash: 0,
+
+  // Phase 07 gentle depth gradient & ballast vent (hold S)
+  depthPressure: 0, // 0-100% rising from abyssal floor
+  venting: false,
 
   // Extension slots
   levels: LEVELS,
@@ -144,8 +149,11 @@ const gameState = {
     this.idleTime = 0;
     this.overheating = false;
     this.dashTimer = 0;
+    this.dashCooldown = 0;
     this.invulnerable = false;
     this.lowPowerFlash = 0;
+    this.depthPressure = 0;
+    this.venting = false;
     dashTrail.length = 0;
     this.paused = false;
     this.activeInterrupt = null;
@@ -459,6 +467,21 @@ function update(dt) {
       }
     } else if (!gameState.invulnerable) {
       gameState.dcFlow = Math.max(0, gameState.dcFlow - lvl.drainRate * dt);
+    }
+
+    // Phase 07: Level 2 gentle rising depth gradient & ballast vent (hold S)
+    if (lvl.depthGradient) {
+      gameState.depthPressure = Math.min(
+        100,
+        gameState.depthPressure + lvl.depthRiseRate * dt
+      );
+      if (gameState.venting && gameState.dcFlow > 5) {
+        gameState.dcFlow = Math.max(0, gameState.dcFlow - lvl.ventFlowCost * dt);
+        gameState.depthPressure = Math.max(
+          0,
+          gameState.depthPressure - lvl.ventPushRate * dt
+        );
+      }
     }
     gameState.sync = gameState.dcFlow;
 
@@ -1071,10 +1094,61 @@ function drawDashTrailAndBadge() {
   }
 }
 
+function drawDepthGradient(t) {
+  const lvl = getActiveLevel();
+  if (!lvl.depthGradient || gameState.depthPressure <= 0) return;
+
+  const pressure = Math.max(0, Math.min(100, gameState.depthPressure));
+  const y = CANVAS.HEIGHT - (pressure / 100) * (CANVAS.HEIGHT * 0.62);
+  const danger = pressure > lvl.chevronThreshold;
+
+  ctx.save();
+  // Translucent abyssal pressure band rising from the trench floor
+  const band = ctx.createLinearGradient(0, y, 0, CANVAS.HEIGHT);
+  if (danger) {
+    band.addColorStop(0, "rgba(255, 170, 51, 0.22)");
+    band.addColorStop(0.25, "rgba(196, 95, 10, 0.16)");
+    band.addColorStop(1, "rgba(2, 6, 11, 0.35)");
+  } else {
+    band.addColorStop(0, "rgba(46, 242, 255, 0.16)");
+    band.addColorStop(0.3, "rgba(10, 140, 166, 0.1)");
+    band.addColorStop(1, "rgba(2, 6, 11, 0.28)");
+  }
+  ctx.fillStyle = band;
+  ctx.fillRect(0, y, CANVAS.WIDTH, CANVAS.HEIGHT - y);
+
+  // Crisp glowing threshold horizon line
+  ctx.strokeStyle = danger ? PALETTE.amber : PALETTE.cyan;
+  ctx.shadowColor = danger ? PALETTE.amber : PALETTE.cyan;
+  ctx.shadowBlur = danger ? 16 : 10;
+  ctx.lineWidth = danger ? 2.4 : 1.6;
+  ctx.beginPath();
+  ctx.moveTo(0, y);
+  ctx.lineTo(CANVAS.WIDTH, y);
+  ctx.stroke();
+
+  // Telegraph with amber chevrons when pressure climbs past 65%
+  if (danger) {
+    const pulse = 0.6 + Math.sin(t * 7) * 0.35;
+    ctx.strokeStyle = `rgba(255, 224, 153, ${pulse})`;
+    ctx.lineWidth = 2.4;
+    const spacing = 140;
+    for (let x = 80; x < CANVAS.WIDTH; x += spacing) {
+      ctx.beginPath();
+      ctx.moveTo(x - 10, y - 8);
+      ctx.lineTo(x, y - 18);
+      ctx.lineTo(x + 10, y - 8);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
 function render() {
   const t = gameState.ambientTime;
   drawAbyssalBackdrop(t);
   drawBioluminescentVents(t);
+  drawDepthGradient(t);
   drawBallastCable();
   drawTwoNodeRig(t);
   drawDashTrailAndBadge();
@@ -1149,6 +1223,8 @@ window.addEventListener("keydown", (event) => {
   } else if (key === "p" && gameState.mode === STATES.PLAY) {
     gameState.paused = !gameState.paused;
     syncOverlayUI();
+  } else if (key === "s" && gameState.mode === STATES.PLAY) {
+    gameState.venting = true;
   } else if (key === " " && gameState.mode === STATES.PLAY && !gameState.paused) {
     event.preventDefault();
     gameState.triggerDash();
@@ -1165,6 +1241,12 @@ window.addEventListener("keydown", (event) => {
     } else {
       gameState.restart(true);
     }
+  }
+});
+
+window.addEventListener("keyup", (event) => {
+  if (event.key.toLowerCase() === "s") {
+    gameState.venting = false;
   }
 });
 
