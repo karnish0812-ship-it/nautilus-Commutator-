@@ -159,10 +159,12 @@ export const LEVELS = Object.freeze([
     arcLockDuration: 2.0, // amber overload for 2.0s
     arcPenaltyFlow: 12, // DC Flow hit when flipping onto locked node
     arcStunDuration: 0.3, // 0.3s input stun
-    ventSurgeInterval: 0,
-    ventSurgeWarn: 0,
-    ventSurgeBatDrain: 0,
-    ventSurgeDepthNudge: 0,
+    ventSurgeInterval: 18, // gentle early Vent Surge preview
+    ventSurgeWarn: 1.2,
+    ventSurgeBatDrain: 8,
+    ventSurgeDepthNudge: 6,
+    reversalInterval: 15, // early rotor reversal every 15s
+    reversalWarn: 1.0,
   }),
   Object.freeze({
     id: 4,
