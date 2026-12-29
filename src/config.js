@@ -158,16 +158,16 @@ export const LEVELS = Object.freeze([
   }),
   Object.freeze({
     id: 4,
-    name: "Vent Surge",
-    targetTime: 65, // 65s stage with Vent Surge every 15s
+    name: "Four-Node Array",
+    targetTime: 70, // 70s stage with 4-node rig & diagonal conduits
     commutators: 1,
-    nodes: 3,
-    rotorSpeed: 0.92,
+    nodes: 4,
+    rotorSpeed: 1.02,
     depthGradient: true,
     dashPenalties: true,
     climbRate: 17,
     drainRate: 14,
-    depthRiseRate: 3.8,
+    depthRiseRate: 4.5, // tighter crushing depth gradient
     ventPushRate: 16,
     ventFlowCost: 9,
     chevronThreshold: 65,
@@ -179,6 +179,8 @@ export const LEVELS = Object.freeze([
     ventSurgeWarn: 1.2, // dashed warning band 1.2s before impact
     ventSurgeBatDrain: 10, // drains -10 Battery on impact
     ventSurgeDepthNudge: 8, // nudges depth line up
+    reversalInterval: 10, // rotor reversal every 10s
+    reversalWarn: 1.0, // radial warning tick 1.0s before flip
   }),
 ]);
 

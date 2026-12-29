@@ -135,6 +135,11 @@ const gameState = {
   ventSurgeWarning: 0,
   ventSurgeWaveY: -1,
 
+  // Phase 12 Rotor Reversal (Level 4 Four-Node Array)
+  rotorDir: 1,
+  reversalTimer: 10,
+  reversalWarning: 0,
+
   // Extension slots
   levels: LEVELS,
   interrupts: [],
@@ -193,6 +198,9 @@ const gameState = {
     this.ventSurgeTimer = 15;
     this.ventSurgeWarning = 0;
     this.ventSurgeWaveY = -1;
+    this.rotorDir = 1;
+    this.reversalTimer = 10;
+    this.reversalWarning = 0;
     dashTrail.length = 0;
     this.paused = false;
     this.activeInterrupt = null;
