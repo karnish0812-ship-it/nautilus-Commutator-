@@ -140,6 +140,10 @@ const gameState = {
   reversalTimer: 10,
   reversalWarning: 0,
 
+  // Phase 14 Hydraulic Trench Pistons & explicit lose reason
+  pistonOffset: 0,
+  loseReason: "",
+
   // Extension slots
   levels: LEVELS,
   interrupts: [],
@@ -201,6 +205,8 @@ const gameState = {
     this.rotorDir = 1;
     this.reversalTimer = 10;
     this.reversalWarning = 0;
+    this.pistonOffset = 0;
+    this.loseReason = "";
     dashTrail.length = 0;
     capacitorOrbs.length = 0;
     orbSpawnTimer = 4.0;
@@ -479,9 +485,10 @@ function syncOverlayUI() {
     dom.overlaySubtitle.textContent = `TIME ${gameState.elapsed.toFixed(1)}s · DC FLOW ${Math.round(gameState.dcFlow)}%`;
     dom.btnPlay.textContent = "PLAY AGAIN";
   } else if (mode === STATES.LOSE) {
-    dom.overlayEyebrow.textContent = `${GAME_ID} · BREACH`;
+    const reason = gameState.loseReason || "FLOW LOST";
+    dom.overlayEyebrow.textContent = `${GAME_ID} · ${reason}`;
     dom.overlayTitle.innerHTML = "PRESSURE<br />FAILURE";
-    dom.overlaySubtitle.textContent = `DC FLOW ${Math.round(gameState.dcFlow)}% · R TO RETRY`;
+    dom.overlaySubtitle.textContent = `${reason} · R TO RETRY`;
     dom.btnPlay.textContent = "RETRY";
   }
 }
@@ -777,8 +784,26 @@ function update(dt) {
       }
     }
 
-    // Lose transition with amber arc flash if DC Flow drops to 0% (blocked during dash i-frames)
+    // Phase 14: Hydraulic trench pistons pressing inward during high-depth surges
+    const targetPiston =
+      lvl.depthGradient && gameState.depthPressure > lvl.chevronThreshold
+        ? ((gameState.depthPressure - lvl.chevronThreshold) / (100 - lvl.chevronThreshold)) * 220
+        : 0;
+    gameState.pistonOffset += (targetPiston - gameState.pistonOffset) * Math.min(1, dt * 3.5);
+
+    // Lose transition with explicit reason (blocked during dash i-frames)
     if (gameState.dcFlow <= 0 && !gameState.invulnerable) {
+      gameState.loseReason = "FLOW LOST";
+      gameState.amberFlash = 1;
+      spawnFlipSparks();
+      gameState.setState(STATES.LOSE);
+    } else if (
+      lvl.depthGradient &&
+      gameState.depthPressure >= 98 &&
+      gameState.pistonOffset >= 210 &&
+      !gameState.invulnerable
+    ) {
+      gameState.loseReason = "CRUSHED";
       gameState.amberFlash = 1;
       spawnFlipSparks();
       gameState.setState(STATES.LOSE);
@@ -1600,6 +1625,23 @@ function drawCapacitorOrbs() {
   }
 }
 
+function drawHydraulicPistons() {
+  if (gameState.pistonOffset <= 2) return;
+  const w = gameState.pistonOffset;
+  ctx.save();
+  // Left basalt piston
+  ctx.fillStyle = "#0a1620";
+  ctx.fillRect(0, 120, w, CANVAS.HEIGHT - 200);
+  ctx.fillStyle = PALETTE.amber;
+  ctx.fillRect(w - 5, 120, 5, CANVAS.HEIGHT - 200);
+  // Right basalt piston
+  ctx.fillStyle = "#0a1620";
+  ctx.fillRect(CANVAS.WIDTH - w, 120, w, CANVAS.HEIGHT - 200);
+  ctx.fillStyle = PALETTE.amber;
+  ctx.fillRect(CANVAS.WIDTH - w, 120, 5, CANVAS.HEIGHT - 200);
+  ctx.restore();
+}
+
 function render() {
   const t = gameState.ambientTime;
   const shaking = gameState.shakeTimer > 0;
@@ -1611,6 +1653,7 @@ function render() {
   drawAbyssalBackdrop(t);
   drawBioluminescentVents(t);
   drawDepthGradient(t);
+  drawHydraulicPistons();
   drawVentSurge();
   drawBallastCable();
   drawDiagonalConduitsAndTick();
