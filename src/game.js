@@ -587,7 +587,25 @@ function update(dt) {
     const lvl = getActiveLevel();
     gameState.elapsed += dt;
     gameState.idleTime += dt;
-    gameState.rotorAngle += lvl.rotorSpeed * dt;
+    gameState.rotorAngle += lvl.rotorSpeed * gameState.rotorDir * dt;
+    // Phase 12: Rotor reversals with 1.0s radial warning tick
+    if (lvl.reversalInterval > 0) {
+      if (gameState.reversalWarning > 0) {
+        gameState.reversalWarning -= dt;
+        if (gameState.reversalWarning <= 0) {
+          gameState.reversalWarning = 0;
+          gameState.rotorDir = -gameState.rotorDir;
+          gameState.reversalTimer = lvl.reversalInterval;
+          audio.playClick();
+          spawnFloatingPopup("REVERSE", ROTOR_CONFIG.centerX, ROTOR_CONFIG.centerY - 88, PALETTE.cyanCore);
+        }
+      } else {
+        gameState.reversalTimer -= dt;
+        if (gameState.reversalTimer <= lvl.reversalWarn) {
+          gameState.reversalWarning = lvl.reversalWarn;
+        }
+      }
+    }
     gameState.aligned = computeAlignment();
 
     // Slow passive trickle recharge when idle and not overheating
@@ -1460,6 +1478,41 @@ function drawVentSurge() {
   }
 }
 
+function drawDiagonalConduitsAndTick() {
+  const lvl = getActiveLevel();
+  const { centerX: cx, centerY: cy, brushRadius, outerGuideRadius } = ROTOR_CONFIG;
+  if (lvl.nodes === 4) {
+    // Diagonal ballast conduit cables linking opposite nodes
+    const d = brushRadius * 0.707;
+    ctx.save();
+    ctx.strokeStyle = gameState.aligned
+      ? "rgba(46, 242, 255, 0.28)"
+      : "rgba(255, 170, 51, 0.26)";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(cx - d, cy - d);
+    ctx.lineTo(cx + d, cy + d);
+    ctx.moveTo(cx + d, cy - d);
+    ctx.lineTo(cx - d, cy + d);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Tiny radial warning tick 1.0s before rotor direction flips
+  if (gameState.reversalWarning > 0) {
+    const frac = Math.max(0, Math.min(1, gameState.reversalWarning / (lvl.reversalWarn || 1)));
+    ctx.save();
+    ctx.strokeStyle = PALETTE.amberCore;
+    ctx.shadowColor = PALETTE.amber;
+    ctx.shadowBlur = 14;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(cx, cy, outerGuideRadius + 10, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
 function render() {
   const t = gameState.ambientTime;
   const shaking = gameState.shakeTimer > 0;
@@ -1473,6 +1526,7 @@ function render() {
   drawDepthGradient(t);
   drawVentSurge();
   drawBallastCable();
+  drawDiagonalConduitsAndTick();
   drawTwoNodeRig(t);
   drawArcLockRing();
   drawDashTrailAndBadge();
