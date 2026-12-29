@@ -614,7 +614,8 @@ function update(dt) {
     const lvl = getActiveLevel();
     gameState.elapsed += dt;
     gameState.idleTime += dt;
-    gameState.rotorAngle += lvl.rotorSpeed * gameState.rotorDir * dt;
+    const speedMult = lvl.oscillateSpeed ? 1 + Math.sin(gameState.elapsed * 0.9) * 0.24 : 1;
+    gameState.rotorAngle += lvl.rotorSpeed * speedMult * gameState.rotorDir * dt;
     // Phase 12: Rotor reversals with 1.0s radial warning tick
     if (lvl.reversalInterval > 0) {
       if (gameState.reversalWarning > 0) {
@@ -1642,6 +1643,30 @@ function drawHydraulicPistons() {
   ctx.restore();
 }
 
+function drawLevelBanner() {
+  const lvl = getActiveLevel();
+  if (gameState.mode !== STATES.PLAY || lvl.id !== 5 || gameState.elapsed >= 2.0) return;
+  const alpha = Math.min(1, (2.0 - gameState.elapsed) * 1.4);
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = "rgba(6, 18, 28, 0.84)";
+  ctx.strokeStyle = PALETTE.amber;
+  ctx.shadowColor = PALETTE.amber;
+  ctx.shadowBlur = 18;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(CANVAS.WIDTH * 0.5 - 220, 82, 440, 42, 999);
+  ctx.fill();
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = PALETTE.amberCore;
+  ctx.font = "800 15px ui-monospace, Menlo, monospace";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("LEVEL 5: ABYSSAL OVERDRIVE", CANVAS.WIDTH * 0.5, 103);
+  ctx.restore();
+}
+
 function render() {
   const t = gameState.ambientTime;
   const shaking = gameState.shakeTimer > 0;
@@ -1669,6 +1694,7 @@ function render() {
   }
 
   drawAmberFlash();
+  drawLevelBanner();
   drawVignette();
   ctx.restore();
 }

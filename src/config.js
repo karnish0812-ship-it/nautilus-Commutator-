@@ -181,6 +181,34 @@ export const LEVELS = Object.freeze([
     ventSurgeDepthNudge: 8, // nudges depth line up
     reversalInterval: 10, // rotor reversal every 10s
     reversalWarn: 1.0, // radial warning tick 1.0s before flip
+    oscillateSpeed: false,
+  }),
+  Object.freeze({
+    id: 5,
+    name: "Abyssal Core Overdrive",
+    targetTime: 75, // 75s finale
+    commutators: 1,
+    nodes: 4,
+    rotorSpeed: 1.08,
+    oscillateSpeed: true, // oscillating rotor speeds
+    depthGradient: true,
+    dashPenalties: true,
+    climbRate: 18,
+    drainRate: 14,
+    depthRiseRate: 4.2,
+    ventPushRate: 17,
+    ventFlowCost: 8,
+    chevronThreshold: 65,
+    arcInterruptInterval: 12, // staggered with vent surges
+    arcLockDuration: 1.8,
+    arcPenaltyFlow: 12,
+    arcStunDuration: 0.3,
+    ventSurgeInterval: 13,
+    ventSurgeWarn: 1.2,
+    ventSurgeBatDrain: 10,
+    ventSurgeDepthNudge: 7,
+    reversalInterval: 9,
+    reversalWarn: 1.0,
   }),
 ]);
 
