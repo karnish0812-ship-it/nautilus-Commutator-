@@ -65,14 +65,20 @@ export const ROTOR_CONFIG = Object.freeze({
   rotorRadius: 116,
   brushRadius: 184,
   outerGuideRadius: 238,
-  baseSpinSpeed: 0.9, // rad/s during PLAY
+  baseSpinSpeed: 0.65, // calm rad/s in Level 1
+});
+
+export const FLOW_CONFIG = Object.freeze({
+  climbRate: 16, // % per second when aligned
+  drainRate: 14, // % per second when misaligned
+  smoothThreshold: 35, // dcFlow % above which ballast cable pulses travel smoothly
 });
 
 export const INITIAL_STATE = Object.freeze({
   level: 1,
   maxLevels: 5,
-  sync: 0,
-  dcFlow: 0,
+  sync: 50,
+  dcFlow: 50,
   hull: 100,
   elapsed: 0,
   score: 0,

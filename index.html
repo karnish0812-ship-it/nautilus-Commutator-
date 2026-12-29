@@ -32,11 +32,21 @@
           </div>
           <div class="pill pill-metric pill-flow">
             <span class="metric-key">DC FLOW</span>
-            <span class="metric-val pill-mono" id="hudDcFlow">0%</span>
+            <span class="flow-gauge" aria-hidden="true">
+              <span class="flow-fill" id="hudDcFill"></span>
+            </span>
+            <span class="metric-val pill-mono" id="hudDcFlow">50%</span>
           </div>
         </div>
 
         <div class="hud-group hud-right">
+          <button type="button" class="pill pill-btn pill-mute" id="btnMute" title="Mute / Unmute (M)" aria-pressed="false" aria-label="Toggle Mute">
+            <svg class="icon-sound" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <path class="wave" d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+              <path class="wave" d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+            </svg>
+          </button>
           <button type="button" class="pill pill-btn" id="btnRestart" title="Restart (R)">
             <kbd>R</kbd>
           </button>

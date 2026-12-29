@@ -134,6 +134,25 @@ body {
   border-color: rgba(46, 242, 255, 0.28);
 }
 
+.flow-gauge {
+  width: 78px;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.flow-fill {
+  display: block;
+  height: 100%;
+  width: 50%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #0a8ca6 0%, #2ef2ff 100%);
+  box-shadow: 0 0 10px rgba(46, 242, 255, 0.6);
+  transition: width 90ms linear, background 180ms ease;
+}
+
 .pill-flow[data-aligned="true"] {
   border-color: rgba(46, 242, 255, 0.56);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28), 0 0 14px rgba(46, 242, 255, 0.18);
@@ -145,6 +164,25 @@ body {
 
 .pill-flow[data-aligned="false"] .metric-val {
   color: #ffaa33;
+}
+
+.pill-flow[data-aligned="false"] .flow-fill {
+  background: linear-gradient(90deg, #c45f0a 0%, #ffaa33 100%);
+  box-shadow: 0 0 10px rgba(255, 170, 51, 0.55);
+}
+
+.pill-mute {
+  color: var(--cyan);
+  padding: 0 10px;
+}
+
+.pill-mute.is-muted {
+  color: var(--text-dim);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.pill-mute.is-muted .wave {
+  opacity: 0.2;
 }
 
 .metric-key {

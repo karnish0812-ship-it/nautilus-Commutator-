@@ -7,6 +7,7 @@ import {
   PALETTE,
   VENTS,
   ROTOR_CONFIG,
+  FLOW_CONFIG,
   INITIAL_STATE,
 } from "./config.js";
 
@@ -25,6 +26,7 @@ const dom = {
   hudState: document.getElementById("hudState"),
   hudLevel: document.getElementById("hudLevel"),
   hudDcFlow: document.getElementById("hudDcFlow"),
+  hudDcFill: document.getElementById("hudDcFill"),
   hudFlowPill: document.querySelector(".pill-flow"),
   hudTime: document.getElementById("hudTime"),
   hudBottom: document.getElementById("hudBottom"),
@@ -33,6 +35,7 @@ const dom = {
   overlayTitle: document.getElementById("overlayTitle"),
   overlaySubtitle: document.getElementById("overlaySubtitle"),
   btnPlay: document.getElementById("btnPlay"),
+  btnMute: document.getElementById("btnMute"),
   btnRestart: document.getElementById("btnRestart"),
 };
 
@@ -64,12 +67,15 @@ const gameState = {
   frameCount: 0,
   runId: 0,
 
-  // Phase 02 two-node commutator rig state
+  // Phase 02/03 two-node commutator & DC Flow state
   rotorAngle: 0,
   brushPolarity: 1, // +1 => Left Cyan (+), Right Amber (−); -1 => flipped
   aligned: true,
   flipCount: 0,
   flipFlash: 0,
+  amberFlash: 0,
+  pulsePhase: 0,
+  muted: false,
 
   // Extension slots
   levels: [],
@@ -107,6 +113,8 @@ const gameState = {
     this.aligned = true;
     this.flipCount = 0;
     this.flipFlash = 0;
+    this.amberFlash = 0;
+    this.pulsePhase = 0;
     this.paused = false;
     this.activeInterrupt = null;
     sparkArcs.length = 0;
@@ -236,12 +244,20 @@ function syncOverlayUI() {
 }
 
 function updateHUD() {
+  const pct = Math.round(Math.max(0, Math.min(100, gameState.dcFlow)));
   dom.hudLevel.textContent = `L${String(gameState.level).padStart(2, "0")}`;
-  dom.hudDcFlow.textContent = `${Math.round(gameState.dcFlow)}%`;
+  dom.hudDcFlow.textContent = `${pct}%`;
+  if (dom.hudDcFill) {
+    dom.hudDcFill.style.width = `${pct}%`;
+  }
   dom.hudTime.textContent = `${gameState.elapsed.toFixed(1).padStart(4, "0")}s`;
   dom.hudState.textContent = gameState.paused ? "PAUSE" : gameState.mode;
   if (dom.hudFlowPill) {
     dom.hudFlowPill.dataset.aligned = String(gameState.aligned);
+  }
+  if (dom.btnMute) {
+    dom.btnMute.classList.toggle("is-muted", gameState.muted);
+    dom.btnMute.setAttribute("aria-pressed", String(gameState.muted));
   }
 }
 
@@ -258,9 +274,12 @@ function update(dt) {
   gameState.lastDt = dt;
   gameState.frameCount += 1;
 
-  // Decay flip flash
+  // Decay flip flash & amber arc flash
   if (gameState.flipFlash > 0) {
     gameState.flipFlash = Math.max(0, gameState.flipFlash - dt * 3.8);
+  }
+  if (gameState.amberFlash > 0) {
+    gameState.amberFlash = Math.max(0, gameState.amberFlash - dt * 1.4);
   }
 
   // Update spark arcs
@@ -296,23 +315,38 @@ function update(dt) {
     if (s.x > CANVAS.WIDTH + 6) s.x = -6;
   }
 
-  // Spin rotor gently in menu, briskly in play
+  // Spin rotor gently in menu, calm Level 1 speed in play
   if (gameState.mode === STATES.PLAY && !gameState.paused) {
     gameState.elapsed += dt;
     gameState.rotorAngle += ROTOR_CONFIG.baseSpinSpeed * dt;
     gameState.aligned = computeAlignment();
-    const targetFlow = gameState.aligned ? 100 : 12;
-    const rate = gameState.aligned ? 1.8 : 2.2;
-    gameState.dcFlow += (targetFlow - gameState.dcFlow) * Math.min(1, dt * rate);
+
+    // DC Flow gauge (0-100): steady climb when aligned, slow drain when misaligned
+    if (gameState.aligned) {
+      gameState.dcFlow = Math.min(100, gameState.dcFlow + FLOW_CONFIG.climbRate * dt);
+      if (gameState.dcFlow >= FLOW_CONFIG.smoothThreshold) {
+        gameState.pulsePhase = (gameState.pulsePhase + dt * 0.65) % 1;
+      }
+    } else {
+      gameState.dcFlow = Math.max(0, gameState.dcFlow - FLOW_CONFIG.drainRate * dt);
+    }
     gameState.sync = gameState.dcFlow;
+
+    // Lose transition with amber arc flash if DC Flow drops to 0%
+    if (gameState.dcFlow <= 0) {
+      gameState.amberFlash = 1;
+      spawnFlipSparks();
+      gameState.setState(STATES.LOSE);
+    }
 
     if (typeof gameState.hooks.onUpdate === "function") {
       gameState.hooks.onUpdate(dt, gameState);
     }
   } else if (gameState.mode === STATES.MENU) {
-    gameState.rotorAngle += ROTOR_CONFIG.baseSpinSpeed * 0.42 * dt;
+    gameState.rotorAngle += ROTOR_CONFIG.baseSpinSpeed * 0.48 * dt;
     gameState.aligned = computeAlignment();
-    gameState.dcFlow = gameState.aligned ? 84 : 32;
+    gameState.dcFlow = 62;
+    gameState.pulsePhase = (gameState.pulsePhase + dt * 0.35) % 1;
   }
 }
 
@@ -789,10 +823,83 @@ function drawVignette() {
   ctx.fillRect(0, 0, CANVAS.WIDTH, CANVAS.HEIGHT);
 }
 
+function drawBallastCable() {
+  const { centerX: cx, centerY: cy, brushRadius } = ROTOR_CONFIG;
+  const cableY = cy + 252;
+  const leftX = cx - brushRadius;
+  const rightX = cx + brushRadius;
+  const flowingSmoothly =
+    gameState.aligned && gameState.dcFlow >= FLOW_CONFIG.smoothThreshold;
+
+  ctx.save();
+  // Heavy copper ballast conduit path from left brush down across trench floor to right brush
+  ctx.strokeStyle = "rgba(94, 42, 16, 0.9)";
+  ctx.lineWidth = 10;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  ctx.moveTo(leftX, cy + 37);
+  ctx.quadraticCurveTo(leftX - 18, cableY, cx - 140, cableY);
+  ctx.lineTo(cx + 140, cableY);
+  ctx.quadraticCurveTo(rightX + 18, cableY, rightX, cy + 37);
+  ctx.stroke();
+
+  // Inner copper sheath highlight
+  ctx.strokeStyle = flowingSmoothly
+    ? "rgba(46, 242, 255, 0.42)"
+    : "rgba(232, 141, 72, 0.35)";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(leftX, cy + 37);
+  ctx.quadraticCurveTo(leftX - 18, cableY, cx - 140, cableY);
+  ctx.lineTo(cx + 140, cableY);
+  ctx.quadraticCurveTo(rightX + 18, cableY, rightX, cy + 37);
+  ctx.stroke();
+
+  // Traveling electric pulse dots along the straight ballast cable run
+  if (flowingSmoothly) {
+    const dotCount = 6;
+    const spanStart = cx - 165;
+    const spanEnd = cx + 165;
+    ctx.shadowColor = PALETTE.cyan;
+    ctx.shadowBlur = 14;
+    for (let i = 0; i < dotCount; i++) {
+      const u = (gameState.pulsePhase + i / dotCount) % 1;
+      const x = spanStart + (spanEnd - spanStart) * u;
+      ctx.fillStyle = PALETTE.cyanCore;
+      ctx.beginPath();
+      ctx.arc(x, cableY, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+function drawAmberFlash() {
+  if (gameState.amberFlash <= 0) return;
+  ctx.save();
+  const alpha = gameState.amberFlash * 0.55;
+  const flash = ctx.createRadialGradient(
+    ROTOR_CONFIG.centerX,
+    ROTOR_CONFIG.centerY,
+    40,
+    ROTOR_CONFIG.centerX,
+    ROTOR_CONFIG.centerY,
+    CANVAS.WIDTH * 0.7
+  );
+  flash.addColorStop(0, `rgba(255, 224, 153, ${alpha})`);
+  flash.addColorStop(0.5, `rgba(255, 170, 51, ${alpha * 0.65})`);
+  flash.addColorStop(1, `rgba(196, 95, 10, ${alpha * 0.2})`);
+  ctx.fillStyle = flash;
+  ctx.fillRect(0, 0, CANVAS.WIDTH, CANVAS.HEIGHT);
+  ctx.restore();
+}
+
 function render() {
   const t = gameState.ambientTime;
   drawAbyssalBackdrop(t);
   drawBioluminescentVents(t);
+  drawBallastCable();
   drawTwoNodeRig(t);
   drawMarineSnow();
 
@@ -800,6 +907,7 @@ function render() {
     gameState.hooks.onRender(ctx, gameState);
   }
 
+  drawAmberFlash();
   drawVignette();
 }
 
@@ -832,6 +940,13 @@ dom.btnRestart.addEventListener("click", () => {
   gameState.restart(true);
 });
 
+if (dom.btnMute) {
+  dom.btnMute.addEventListener("click", () => {
+    gameState.muted = !gameState.muted;
+    updateHUD();
+  });
+}
+
 canvas.addEventListener("click", () => {
   if (gameState.mode === STATES.PLAY && !gameState.paused) {
     gameState.flipPolarity();
@@ -844,6 +959,9 @@ window.addEventListener("keydown", (event) => {
 
   if (key === "r") {
     gameState.restart(true);
+  } else if (key === "m") {
+    gameState.muted = !gameState.muted;
+    updateHUD();
   } else if (key === "p" && gameState.mode === STATES.PLAY) {
     gameState.paused = !gameState.paused;
     syncOverlayUI();
