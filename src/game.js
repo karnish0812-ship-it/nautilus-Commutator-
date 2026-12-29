@@ -1592,6 +1592,57 @@ function drawArcLockRing() {
   ctx.beginPath();
   ctx.arc(nx, ny, 42, 0, Math.PI * 2);
   ctx.fill();
+
+  // Clear LOCKED / WAIT badge on overloaded node
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "rgba(28, 12, 6, 0.9)";
+  ctx.strokeStyle = PALETTE.amberCore;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.roundRect(nx - 46, ny - 64, 92, 22, 999);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = PALETTE.amberCore;
+  ctx.font = "800 10px ui-monospace, Menlo, monospace";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("LOCKED / WAIT", nx, ny - 53);
+  ctx.restore();
+}
+
+function drawAccessibilityMarkers() {
+  const lvl = getActiveLevel();
+  const { centerX: cx, centerY: cy, brushRadius } = ROTOR_CONFIG;
+  const shapes = ["circle", "triangle", "diamond", "square"];
+  ctx.save();
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 2.2;
+  for (let i = 0; i < lvl.nodes; i++) {
+    const angle = Math.PI + (i * Math.PI * 2) / lvl.nodes;
+    const nx = cx + Math.cos(angle) * brushRadius;
+    const ny = cy + Math.sin(angle) * brushRadius + 50;
+    const s = 6;
+    ctx.beginPath();
+    if (shapes[i] === "circle") {
+      ctx.arc(nx, ny, s, 0, Math.PI * 2);
+    } else if (shapes[i] === "triangle") {
+      ctx.moveTo(nx, ny - s);
+      ctx.lineTo(nx + s, ny + s);
+      ctx.lineTo(nx - s, ny + s);
+      ctx.closePath();
+    } else if (shapes[i] === "diamond") {
+      ctx.moveTo(nx, ny - s - 1);
+      ctx.lineTo(nx + s + 1, ny);
+      ctx.lineTo(nx, ny + s + 1);
+      ctx.lineTo(nx - s - 1, ny);
+      ctx.closePath();
+    } else {
+      ctx.rect(nx - s, ny - s, s * 2, s * 2);
+    }
+    ctx.fillStyle = "rgba(5, 16, 26, 0.85)";
+    ctx.fill();
+    ctx.stroke();
+  }
   ctx.restore();
 }
 
@@ -1743,6 +1794,7 @@ function render() {
   drawBallastCable();
   drawDiagonalConduitsAndTick();
   drawTwoNodeRig(t);
+  drawAccessibilityMarkers();
   drawArcLockRing();
   drawDashTrailAndBadge();
   drawCapacitorOrbs();
