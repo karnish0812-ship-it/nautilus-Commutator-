@@ -1949,6 +1949,9 @@ window.addEventListener("keyup", (event) => {
 });
 
 window.addEventListener("resize", configureCanvas);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) lastTimestamp = 0;
+});
 
 // ---------- Boot ----------
 configureCanvas();

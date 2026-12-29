@@ -1,6 +1,14 @@
 /**
  * G1099 "Nautilus Commutator" - Core Configuration
  * Shared constants, palette, physics clamp, and layout geometry.
+ *
+ * Balance Notes:
+ * - Level 1 (40s): Gentle 2-node starter, no depth gradient, generous climb (+18/s vs -11/s).
+ * - Level 2 (50s): Introduces rising depth gradient (+3.4/s) and ballast vent (hold S).
+ * - Level 3 (60s): 3-node rig + Arc Flash Interrupt every 14s (2.0s lock, -12 DC penalty).
+ * - Level 4 (70s): 4-node array + Vent Surge every 15s + rotor reversals every 10s.
+ * - Level 5 (75s): Oscillating speed + staggered surges/locks + Final Surge climax (last 20s).
+ * - Global loop clamp: MAX_DT = 0.05s prevents physics jumps on tab switch.
  */
 
 export const GAME_ID = "G1099";
