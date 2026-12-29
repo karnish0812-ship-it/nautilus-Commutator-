@@ -38,6 +38,8 @@ const dom = {
   overlayTitle: document.getElementById("overlayTitle"),
   overlaySubtitle: document.getElementById("overlaySubtitle"),
   btnPlay: document.getElementById("btnPlay"),
+  btnNextLevel: document.getElementById("btnNextLevel"),
+  levelSelect: document.getElementById("levelSelect"),
   btnMute: document.getElementById("btnMute"),
   btnRestart: document.getElementById("btnRestart"),
   batARow: document.getElementById("batARow"),
@@ -54,6 +56,50 @@ function configureCanvas() {
   canvas.width = Math.round(CANVAS.WIDTH * dpr);
   canvas.height = Math.round(CANVAS.HEIGHT * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+// ---------- Phase 16: localStorage Progress & Level Select ----------
+const STORAGE_KEY = "g1099_nautilus_progress";
+const progress = loadProgress();
+
+function loadProgress() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch {}
+  return { unlockedMax: 5, levels: {} }; // free-play supported across L1-L5
+}
+
+function saveLevelWin(levelId, timeSec, dcFlow, avgBat) {
+  const stars = dcFlow >= 75 && avgBat >= 60 ? 3 : dcFlow >= 45 || avgBat >= 35 ? 2 : 1;
+  const prev = progress.levels[levelId] || { bestTime: null, stars: 0 };
+  progress.levels[levelId] = {
+    bestTime: prev.bestTime === null ? timeSec : Math.min(prev.bestTime, timeSec),
+    stars: Math.max(prev.stars, stars),
+  };
+  progress.unlockedMax = Math.max(progress.unlockedMax || 1, Math.min(5, levelId + 1));
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
+  } catch {}
+  return stars;
+}
+
+function renderLevelSelect() {
+  if (!dom.levelSelect) return;
+  dom.levelSelect.innerHTML = "";
+  for (const lvl of LEVELS) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "lvl-btn" + (gameState.level === lvl.id ? " is-active" : "");
+    const rec = progress.levels[lvl.id];
+    const stars = rec ? "★".repeat(rec.stars) + "☆".repeat(3 - rec.stars) : "☆☆☆";
+    btn.innerHTML = `<span>L${lvl.id}</span><span class="lvl-stars">${stars}</span>`;
+    btn.title = rec && rec.bestTime !== null ? `${lvl.name} · Best ${rec.bestTime.toFixed(1)}s` : lvl.name;
+    btn.addEventListener("click", () => {
+      gameState.restart(true, lvl.id);
+    });
+    dom.levelSelect.appendChild(btn);
+  }
 }
 
 // ---------- Extensible Global State (window.gameState) ----------
@@ -167,9 +213,9 @@ const gameState = {
     return true;
   },
 
-  restart(autoPlay = true) {
+  restart(autoPlay = true, targetLevel = this.level) {
     this.runId += 1;
-    this.level = INITIAL_STATE.level;
+    this.level = Math.max(1, Math.min(LEVELS.length, targetLevel));
     this.sync = INITIAL_STATE.sync;
     this.dcFlow = INITIAL_STATE.dcFlow;
     this.hull = INITIAL_STATE.hull;
@@ -479,17 +525,31 @@ function syncOverlayUI() {
     dom.overlayTitle.innerHTML = "NAUTILUS<br />COMMUTATOR";
     dom.overlaySubtitle.textContent = "A / D OR CLICK TO FLIP POLARITY";
     dom.btnPlay.textContent = "PLAY";
+    if (dom.btnNextLevel) dom.btnNextLevel.hidden = true;
+    if (dom.levelSelect) {
+      dom.levelSelect.hidden = false;
+      renderLevelSelect();
+    }
   } else if (mode === STATES.WIN) {
-    dom.overlayEyebrow.textContent = `${GAME_ID} · SYNC LOCKED`;
+    const avgBat = (gameState.batteryA + gameState.batteryB) * 0.5;
+    const stars = saveLevelWin(gameState.level, gameState.elapsed, gameState.dcFlow, avgBat);
+    dom.overlayEyebrow.textContent = `${GAME_ID} · ${"★".repeat(stars)}${"☆".repeat(3 - stars)}`;
     dom.overlayTitle.innerHTML = "COMMUTATION<br />COMPLETE";
     dom.overlaySubtitle.textContent = `TIME ${gameState.elapsed.toFixed(1)}s · DC FLOW ${Math.round(gameState.dcFlow)}%`;
-    dom.btnPlay.textContent = "PLAY AGAIN";
+    dom.btnPlay.textContent = "REPLAY";
+    if (dom.btnNextLevel) dom.btnNextLevel.hidden = gameState.level >= LEVELS.length;
+    if (dom.levelSelect) {
+      dom.levelSelect.hidden = false;
+      renderLevelSelect();
+    }
   } else if (mode === STATES.LOSE) {
     const reason = gameState.loseReason || "FLOW LOST";
     dom.overlayEyebrow.textContent = `${GAME_ID} · ${reason}`;
     dom.overlayTitle.innerHTML = "PRESSURE<br />FAILURE";
     dom.overlaySubtitle.textContent = `${reason} · R TO RETRY`;
-    dom.btnPlay.textContent = "RETRY";
+    dom.btnPlay.textContent = "RETRY LEVEL";
+    if (dom.btnNextLevel) dom.btnNextLevel.hidden = true;
+    if (dom.levelSelect) dom.levelSelect.hidden = true;
   }
 }
 
@@ -1725,8 +1785,14 @@ dom.btnPlay.addEventListener("click", () => {
 });
 
 dom.btnRestart.addEventListener("click", () => {
-  gameState.restart(true);
+  gameState.restart(true, gameState.level);
 });
+
+if (dom.btnNextLevel) {
+  dom.btnNextLevel.addEventListener("click", () => {
+    gameState.restart(true, Math.min(LEVELS.length, gameState.level + 1));
+  });
+}
 
 if (dom.btnMute) {
   dom.btnMute.addEventListener("click", () => {
