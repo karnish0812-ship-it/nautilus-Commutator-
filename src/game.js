@@ -202,6 +202,8 @@ const gameState = {
     this.reversalTimer = 10;
     this.reversalWarning = 0;
     dashTrail.length = 0;
+    capacitorOrbs.length = 0;
+    orbSpawnTimer = 4.0;
     this.paused = false;
     this.activeInterrupt = null;
     sparkArcs.length = 0;
@@ -289,6 +291,9 @@ const sparkArcs = [];
 const sparkParticles = [];
 const floatingPopups = [];
 const dashTrail = [];
+const capacitorOrbs = [];
+const MAX_ORBS = 3;
+let orbSpawnTimer = 4.0;
 
 // ---------- Phase 10: Safe Web Audio Synthesizer ----------
 const audio = {
@@ -339,6 +344,21 @@ const audio = {
     osc.type = "sine";
     osc.frequency.setValueAtTime(220, now);
     gain.gain.setValueAtTime(0.04, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.23);
+  },
+  playChime() {
+    if (gameState.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(780, now);
+    osc.frequency.exponentialRampToValueAtTime(1180, now + 0.14);
+    gain.gain.setValueAtTime(0.07, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
     osc.connect(gain);
     gain.connect(this.ctx.destination);
@@ -712,6 +732,48 @@ function update(dt) {
         if (gameState.ventSurgeTimer <= lvl.ventSurgeWarn) {
           gameState.ventSurgeWarning = lvl.ventSurgeWarn;
         }
+      }
+    }
+
+    // Phase 13: Collectible capacitor orbs (capped at MAX_ORBS)
+    orbSpawnTimer -= dt;
+    if (orbSpawnTimer <= 0 && capacitorOrbs.length < MAX_ORBS) {
+      orbSpawnTimer = 5.5;
+      const fromLeft = Math.random() < 0.5;
+      capacitorOrbs.push({
+        x: fromLeft ? -24 : CANVAS.WIDTH + 24,
+        y: ROTOR_CONFIG.centerY + (Math.random() - 0.5) * 190,
+        vx: fromLeft ? 58 + Math.random() * 24 : -(58 + Math.random() * 24),
+        phase: Math.random() * Math.PI * 2,
+      });
+    }
+    const { centerX: rcx, centerY: rcy } = ROTOR_CONFIG;
+    for (let i = capacitorOrbs.length - 1; i >= 0; i--) {
+      const orb = capacitorOrbs[i];
+      orb.phase += dt * 3;
+      orb.x += orb.vx * dt;
+      const dx = rcx - orb.x;
+      const dy = rcy - orb.y;
+      const dist = Math.hypot(dx, dy);
+      // Gentle magnetic pull toward the rig when player dashes nearby
+      if (gameState.dashTimer > 0 && dist < 340 && dist > 1) {
+        orb.x += (dx / dist) * 280 * dt;
+        orb.y += (dy / dist) * 280 * dt;
+      }
+      const collectDist = gameState.dashTimer > 0 ? 150 : 112;
+      if (dist < collectDist) {
+        // Restore +25 to whichever battery cell is lower
+        if (gameState.batteryATarget <= gameState.batteryBTarget) {
+          gameState.batteryATarget = Math.min(100, gameState.batteryATarget + 25);
+        } else {
+          gameState.batteryBTarget = Math.min(100, gameState.batteryBTarget + 25);
+        }
+        audio.playChime();
+        spawnSparkBurst(orb.x, orb.y, true);
+        spawnFloatingPopup("+25 BAT", orb.x, orb.y - 14, PALETTE.cyanCore);
+        capacitorOrbs.splice(i, 1);
+      } else if (orb.x < -60 || orb.x > CANVAS.WIDTH + 60) {
+        capacitorOrbs.splice(i, 1);
       }
     }
 
@@ -1513,6 +1575,31 @@ function drawDiagonalConduitsAndTick() {
   }
 }
 
+function drawCapacitorOrbs() {
+  for (const orb of capacitorOrbs) {
+    const bob = Math.sin(orb.phase) * 5;
+    const ox = orb.x;
+    const oy = orb.y + bob;
+    ctx.save();
+    ctx.shadowColor = PALETTE.cyan;
+    ctx.shadowBlur = 16;
+    ctx.fillStyle = "rgba(106, 255, 255, 0.25)";
+    ctx.beginPath();
+    ctx.arc(ox, oy, 15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.cyanCore;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(ox, oy, 9, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(ox, oy, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
 function render() {
   const t = gameState.ambientTime;
   const shaking = gameState.shakeTimer > 0;
@@ -1530,6 +1617,7 @@ function render() {
   drawTwoNodeRig(t);
   drawArcLockRing();
   drawDashTrailAndBadge();
+  drawCapacitorOrbs();
   drawParticlesAndPopups();
   drawMarineSnow();
 
