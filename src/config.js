@@ -127,6 +127,30 @@ export const LEVELS = Object.freeze([
     ventPushRate: 16, // % pressure pushed down per second while holding S
     ventFlowCost: 9, // % DC Flow traded per second while holding S
     chevronThreshold: 65, // amber chevrons telegraph past 65%
+    arcInterruptInterval: 0,
+    arcLockDuration: 0,
+    arcPenaltyFlow: 0,
+    arcStunDuration: 0,
+  }),
+  Object.freeze({
+    id: 3,
+    name: "Arc Flash Interrupt",
+    targetTime: 60, // 60s stage with 3 nodes & Arc Flash Interrupt every 14s
+    commutators: 1,
+    nodes: 3,
+    rotorSpeed: 0.86,
+    depthGradient: true,
+    dashPenalties: true,
+    climbRate: 17,
+    drainRate: 14,
+    depthRiseRate: 3.6, // steady, fair pace
+    ventPushRate: 16,
+    ventFlowCost: 9,
+    chevronThreshold: 65,
+    arcInterruptInterval: 14, // locks a random node every 14s
+    arcLockDuration: 2.0, // amber overload for 2.0s
+    arcPenaltyFlow: 12, // DC Flow hit when flipping onto locked node
+    arcStunDuration: 0.3, // 0.3s input stun
   }),
 ]);
 

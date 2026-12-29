@@ -123,6 +123,13 @@ const gameState = {
   depthPressure: 0, // 0-100% rising from abyssal floor
   venting: false,
 
+  // Phase 09 Arc Flash Interrupt (Level 3)
+  arcInterruptTimer: 14,
+  lockedNodeIndex: -1,
+  lockedNodeTimer: 0,
+  inputStunTimer: 0,
+  shakeTimer: 0,
+
   // Extension slots
   levels: LEVELS,
   interrupts: [],
@@ -173,6 +180,11 @@ const gameState = {
     this.lowPowerFlash = 0;
     this.depthPressure = 0;
     this.venting = false;
+    this.arcInterruptTimer = 14;
+    this.lockedNodeIndex = -1;
+    this.lockedNodeTimer = 0;
+    this.inputStunTimer = 0;
+    this.shakeTimer = 0;
     dashTrail.length = 0;
     this.paused = false;
     this.activeInterrupt = null;
@@ -503,6 +515,30 @@ function update(dt) {
       }
     }
     gameState.sync = gameState.dcFlow;
+
+    // Phase 09: Arc Flash Interrupt every 14s (Level 3)
+    if (gameState.inputStunTimer > 0) {
+      gameState.inputStunTimer = Math.max(0, gameState.inputStunTimer - dt);
+    }
+    if (gameState.shakeTimer > 0) {
+      gameState.shakeTimer = Math.max(0, gameState.shakeTimer - dt);
+    }
+    if (lvl.arcInterruptInterval > 0) {
+      if (gameState.lockedNodeTimer > 0) {
+        gameState.lockedNodeTimer = Math.max(0, gameState.lockedNodeTimer - dt);
+        if (gameState.lockedNodeTimer <= 0) {
+          gameState.lockedNodeIndex = -1;
+        }
+      } else {
+        gameState.arcInterruptTimer -= dt;
+        if (gameState.arcInterruptTimer <= 0) {
+          gameState.arcInterruptTimer = lvl.arcInterruptInterval;
+          gameState.lockedNodeIndex = Math.floor(Math.random() * lvl.nodes);
+          gameState.lockedNodeTimer = lvl.arcLockDuration;
+          spawnFlipSparks();
+        }
+      }
+    }
 
     // Lose transition with amber arc flash if DC Flow drops to 0% (blocked during dash i-frames)
     if (gameState.dcFlow <= 0 && !gameState.invulnerable) {
@@ -1163,13 +1199,48 @@ function drawDepthGradient(t) {
   ctx.restore();
 }
 
+function drawArcLockRing() {
+  const lvl = getActiveLevel();
+  if (gameState.lockedNodeIndex < 0 || gameState.lockedNodeTimer <= 0) return;
+
+  const { centerX: cx, centerY: cy, brushRadius } = ROTOR_CONFIG;
+  const total = lvl.arcLockDuration || 2.0;
+  const frac = Math.max(0, Math.min(1, gameState.lockedNodeTimer / total));
+  const angle = Math.PI + (gameState.lockedNodeIndex * Math.PI * 2) / lvl.nodes;
+  const nx = cx + Math.cos(angle) * brushRadius;
+  const ny = cy + Math.sin(angle) * brushRadius;
+
+  ctx.save();
+  // Shrinking amber overload countdown ring around the locked node
+  ctx.strokeStyle = PALETTE.amber;
+  ctx.shadowColor = PALETTE.amber;
+  ctx.shadowBlur = 18;
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(nx, ny, 44 + frac * 14, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
+  ctx.stroke();
+
+  ctx.fillStyle = "rgba(255, 170, 51, 0.2)";
+  ctx.beginPath();
+  ctx.arc(nx, ny, 42, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 function render() {
   const t = gameState.ambientTime;
+  const shaking = gameState.shakeTimer > 0;
+  ctx.save();
+  if (shaking) {
+    const mag = 6 * (gameState.shakeTimer / 0.22);
+    ctx.translate((Math.random() - 0.5) * mag * 2, (Math.random() - 0.5) * mag * 2);
+  }
   drawAbyssalBackdrop(t);
   drawBioluminescentVents(t);
   drawDepthGradient(t);
   drawBallastCable();
   drawTwoNodeRig(t);
+  drawArcLockRing();
   drawDashTrailAndBadge();
   drawMarineSnow();
 
@@ -1179,6 +1250,7 @@ function render() {
 
   drawAmberFlash();
   drawVignette();
+  ctx.restore();
 }
 
 // ---------- Main Loop (clamped dt <= 0.05s) ----------
