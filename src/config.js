@@ -82,6 +82,13 @@ export const BATTERY_CONFIG = Object.freeze({
   interpSpeed: 6.5, // smoothing factor for displayed battery values
 });
 
+export const DASH_CONFIG = Object.freeze({
+  cost: 28, // drains Battery A first, then Battery B
+  duration: 0.24, // brief invulnerability frames (s)
+  trailDuration: 0.34, // afterimage trail fade time (s)
+  lowPowerFlash: 1.1, // LOW POWER badge display duration (s)
+});
+
 /**
  * Level definitions - Level 1 is a 40s guided easy starter.
  */

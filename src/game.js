@@ -9,6 +9,7 @@ import {
   ROTOR_CONFIG,
   FLOW_CONFIG,
   BATTERY_CONFIG,
+  DASH_CONFIG,
   LEVELS,
   INITIAL_STATE,
 } from "./config.js";
@@ -93,6 +94,11 @@ const gameState = {
   idleTime: 0,
   overheating: false,
 
+  // Phase 06 high-speed ballast dash state
+  dashTimer: 0,
+  invulnerable: false,
+  lowPowerFlash: 0,
+
   // Extension slots
   levels: LEVELS,
   interrupts: [],
@@ -137,6 +143,10 @@ const gameState = {
     this.batteryBTarget = BATTERY_CONFIG.initial;
     this.idleTime = 0;
     this.overheating = false;
+    this.dashTimer = 0;
+    this.invulnerable = false;
+    this.lowPowerFlash = 0;
+    dashTrail.length = 0;
     this.paused = false;
     this.activeInterrupt = null;
     sparkArcs.length = 0;
@@ -155,6 +165,44 @@ const gameState = {
     spawnFlipSparks();
   },
 
+  triggerDash() {
+    if (this.mode !== STATES.PLAY || this.paused) return false;
+    const totalBattery = this.batteryATarget + this.batteryBTarget;
+    if (totalBattery <= 0) {
+      this.lowPowerFlash = DASH_CONFIG.lowPowerFlash;
+      return false;
+    }
+
+    // Drain Battery A first, then Battery B
+    let remaining = DASH_CONFIG.cost;
+    const takeA = Math.min(this.batteryATarget, remaining);
+    this.batteryATarget = Math.max(0, this.batteryATarget - takeA);
+    remaining -= takeA;
+    if (remaining > 0) {
+      this.batteryBTarget = Math.max(0, this.batteryBTarget - remaining);
+    }
+
+    // Snap brush contacts across nodes with afterimage trail + brief invulnerability
+    const { centerX: cx, centerY: cy, brushRadius } = ROTOR_CONFIG;
+    const steps = 4;
+    for (let i = 0; i < steps; i++) {
+      const u = i / (steps - 1);
+      const offset = (u - 0.5) * brushRadius * 2;
+      dashTrail.push({
+        x: cx + offset,
+        y: cy,
+        life: DASH_CONFIG.trailDuration * (0.55 + 0.45 * (1 - Math.abs(u - 0.5) * 2)),
+        maxLife: DASH_CONFIG.trailDuration,
+        isCyan: this.brushPolarity > 0,
+      });
+    }
+
+    this.dashTimer = DASH_CONFIG.duration;
+    this.invulnerable = true;
+    this.flipPolarity();
+    return true;
+  },
+
   registerInterrupt(interrupt) {
     if (!interrupt || !interrupt.id) return false;
     this.interrupts.push(interrupt);
@@ -170,10 +218,11 @@ const gameState = {
 
 window.gameState = gameState;
 
-// ---------- Ambient Particles & Flip Sparks ----------
+// ---------- Ambient Particles, Flip Sparks & Dash Trail ----------
 const bubbles = [];
 const marineSnow = [];
 const sparkArcs = [];
+const dashTrail = [];
 
 function createBubble(vent) {
   return {
@@ -315,12 +364,25 @@ function update(dt) {
   gameState.lastDt = dt;
   gameState.frameCount += 1;
 
-  // Decay flip flash & amber arc flash
+  // Decay flip flash, amber arc flash, dash i-frames & LOW POWER badge
   if (gameState.flipFlash > 0) {
     gameState.flipFlash = Math.max(0, gameState.flipFlash - dt * 3.8);
   }
   if (gameState.amberFlash > 0) {
     gameState.amberFlash = Math.max(0, gameState.amberFlash - dt * 1.4);
+  }
+  if (gameState.dashTimer > 0) {
+    gameState.dashTimer = Math.max(0, gameState.dashTimer - dt);
+    gameState.invulnerable = gameState.dashTimer > 0;
+  } else {
+    gameState.invulnerable = false;
+  }
+  if (gameState.lowPowerFlash > 0) {
+    gameState.lowPowerFlash = Math.max(0, gameState.lowPowerFlash - dt);
+  }
+  for (let i = dashTrail.length - 1; i >= 0; i--) {
+    dashTrail[i].life -= dt;
+    if (dashTrail[i].life <= 0) dashTrail.splice(i, 1);
   }
 
   // Update spark arcs
@@ -389,19 +451,19 @@ function update(dt) {
       Math.min(100, gameState.batteryB + (gameState.batteryBTarget - gameState.batteryB) * lerp)
     );
 
-    // DC Flow gauge (0-100): steady climb when aligned, slow drain when misaligned
+    // DC Flow gauge (0-100): steady climb when aligned, slow drain when misaligned (paused during dash i-frames)
     if (gameState.aligned) {
       gameState.dcFlow = Math.min(100, gameState.dcFlow + lvl.climbRate * dt);
       if (gameState.dcFlow >= FLOW_CONFIG.smoothThreshold) {
         gameState.pulsePhase = (gameState.pulsePhase + dt * 0.65) % 1;
       }
-    } else {
+    } else if (!gameState.invulnerable) {
       gameState.dcFlow = Math.max(0, gameState.dcFlow - lvl.drainRate * dt);
     }
     gameState.sync = gameState.dcFlow;
 
-    // Lose transition with amber arc flash if DC Flow drops to 0%
-    if (gameState.dcFlow <= 0) {
+    // Lose transition with amber arc flash if DC Flow drops to 0% (blocked during dash i-frames)
+    if (gameState.dcFlow <= 0 && !gameState.invulnerable) {
       gameState.amberFlash = 1;
       spawnFlipSparks();
       gameState.setState(STATES.LOSE);
@@ -966,12 +1028,56 @@ function drawAmberFlash() {
   ctx.restore();
 }
 
+function drawDashTrailAndBadge() {
+  // Afterimage trail ghosts during high-speed ballast dash
+  for (const ghost of dashTrail) {
+    const alpha = Math.max(0, ghost.life / ghost.maxLife) * 0.48;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = ghost.isCyan ? PALETTE.cyanCore : PALETTE.amberCore;
+    ctx.shadowColor = ghost.isCyan ? PALETTE.cyan : PALETTE.amber;
+    ctx.shadowBlur = 16;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(ghost.x - 20, ghost.y - 34, 40, 68, 10);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // LOW POWER badge flashed near the rig when dash is blocked
+  if (gameState.lowPowerFlash > 0) {
+    const alpha = Math.min(1, gameState.lowPowerFlash * 2.2);
+    const { centerX: cx, centerY: cy, outerGuideRadius } = ROTOR_CONFIG;
+    const badgeY = cy - outerGuideRadius + 24;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = "rgba(38, 10, 14, 0.86)";
+    ctx.strokeStyle = PALETTE.lose;
+    ctx.shadowColor = PALETTE.lose;
+    ctx.shadowBlur = 16;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.roundRect(cx - 66, badgeY - 15, 132, 30, 999);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#ffccd2";
+    ctx.font = "800 11px ui-monospace, Menlo, monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("LOW POWER", cx, badgeY + 1);
+    ctx.restore();
+  }
+}
+
 function render() {
   const t = gameState.ambientTime;
   drawAbyssalBackdrop(t);
   drawBioluminescentVents(t);
   drawBallastCable();
   drawTwoNodeRig(t);
+  drawDashTrailAndBadge();
   drawMarineSnow();
 
   if (typeof gameState.hooks.onRender === "function") {
@@ -1024,6 +1130,13 @@ canvas.addEventListener("click", () => {
   }
 });
 
+canvas.addEventListener("contextmenu", (event) => {
+  event.preventDefault();
+  if (gameState.mode === STATES.PLAY && !gameState.paused) {
+    gameState.triggerDash();
+  }
+});
+
 window.addEventListener("keydown", (event) => {
   if (event.repeat) return;
   const key = event.key.toLowerCase();
@@ -1036,6 +1149,9 @@ window.addEventListener("keydown", (event) => {
   } else if (key === "p" && gameState.mode === STATES.PLAY) {
     gameState.paused = !gameState.paused;
     syncOverlayUI();
+  } else if (key === " " && gameState.mode === STATES.PLAY && !gameState.paused) {
+    event.preventDefault();
+    gameState.triggerDash();
   } else if (
     (key === "a" || key === "d" || key === "arrowleft" || key === "arrowright") &&
     gameState.mode === STATES.PLAY &&
