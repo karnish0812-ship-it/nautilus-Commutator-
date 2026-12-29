@@ -35,6 +35,8 @@ export const PALETTE = Object.freeze({
   amberCore: "#ffe099",
   amber: "#ffaa33",
   amberDeep: "#c45f0a",
+  neutralCore: "#d8ecf5",
+  neutral: "#7c9db0",
   copperBright: "#ffd099",
   copper: "#e88d48",
   copperMid: "#b55d25",

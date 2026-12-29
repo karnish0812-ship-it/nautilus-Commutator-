@@ -100,6 +100,25 @@ const gameState = {
   invulnerable: false,
   lowPowerFlash: 0,
 
+  // Phase 08 multi-node rig state (2-node or 3-node at 120-degree intervals)
+  nodeShift: 0, // integer offset for Q/E cycling through Pos / Neg / Neutral windows
+
+  setNodes(count) {
+    const lvl = getActiveLevel();
+    lvl.nodes; // read active
+    this.customNodes = count === 3 ? 3 : 2;
+    this.nodeShift = 0;
+  },
+
+  rotateBrushShift(step) {
+    this.nodeShift = (this.nodeShift + step + 3) % 3;
+    this.brushPolarity = -this.brushPolarity;
+    this.flipCount += 1;
+    this.flipFlash = 1;
+    this.idleTime = 0;
+    spawnFlipSparks();
+  },
+
   // Phase 07 gentle depth gradient & ballast vent (hold S)
   depthPressure: 0, // 0-100% rising from abyssal floor
   venting: false,
@@ -1223,6 +1242,11 @@ window.addEventListener("keydown", (event) => {
   } else if (key === "p" && gameState.mode === STATES.PLAY) {
     gameState.paused = !gameState.paused;
     syncOverlayUI();
+  // Bind Q / E for snappy multi-node polarity shift cycling
+  } else if (key === "q" && gameState.mode === STATES.PLAY && !gameState.paused) {
+    gameState.rotateBrushShift(-1);
+  } else if (key === "e" && gameState.mode === STATES.PLAY && !gameState.paused) {
+    gameState.rotateBrushShift(1);
   } else if (key === "s" && gameState.mode === STATES.PLAY) {
     gameState.venting = true;
   } else if (key === " " && gameState.mode === STATES.PLAY && !gameState.paused) {
