@@ -19,22 +19,24 @@
             <span class="label">G1099</span>
           </div>
           <div class="pill" id="hudState">MENU</div>
-          <div class="pill pill-mono" id="hudLevel">L01</div>
+          <div class="pill pill-metric">
+            <span class="metric-key">LEVEL</span>
+            <span class="metric-val" id="hudLevel">L01</span>
+          </div>
         </div>
 
         <div class="hud-group hud-center">
           <div class="pill pill-metric">
-            <span class="metric-key">SYNC</span>
-            <span class="metric-val" id="hudSync">0%</span>
+            <span class="metric-key">TIMER</span>
+            <span class="metric-val pill-mono" id="hudTime">00.0s</span>
           </div>
-          <div class="pill pill-metric">
-            <span class="metric-key">HULL</span>
-            <span class="metric-val" id="hudHull">100%</span>
+          <div class="pill pill-metric pill-flow">
+            <span class="metric-key">DC FLOW</span>
+            <span class="metric-val pill-mono" id="hudDcFlow">0%</span>
           </div>
         </div>
 
         <div class="hud-group hud-right">
-          <div class="pill pill-mono" id="hudTime">00.0s</div>
           <button type="button" class="pill pill-btn" id="btnRestart" title="Restart (R)">
             <kbd>R</kbd>
           </button>
@@ -56,6 +58,8 @@
       <!-- Subtle bottom key hint during PLAY -->
       <footer class="hud hud-bottom" id="hudBottom" hidden>
         <div class="pill pill-hint">
+          <kbd>A</kbd><kbd>D</kbd><span>OR</span><kbd>CLICK</kbd><span>FLIP</span>
+          <span class="sep">·</span>
           <kbd>R</kbd><span>RESTART</span>
           <span class="sep">·</span>
           <kbd>P</kbd><span>PAUSE</span>

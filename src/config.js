@@ -32,6 +32,9 @@ export const PALETTE = Object.freeze({
   cyanCore: "#6affff",
   cyan: "#2ef2ff",
   cyanDeep: "#0a8ca6",
+  amberCore: "#ffe099",
+  amber: "#ffaa33",
+  amberDeep: "#c45f0a",
   copperBright: "#ffd099",
   copper: "#e88d48",
   copperMid: "#b55d25",
@@ -43,34 +46,33 @@ export const PALETTE = Object.freeze({
 });
 
 /**
- * Thermal vent emitters anchoring the abyssal trench backdrop.
+ * Hydrothermal vent chimneys anchoring the abyssal trench backdrop.
+ * Positioned wide to leave generous open space around the central rig.
  */
 export const VENTS = Object.freeze([
-  { x: 185, y: 690, width: 82, height: 420, strength: 1.0, phase: 0.0 },
-  { x: 430, y: 705, width: 64, height: 340, strength: 0.85, phase: 1.4 },
-  { x: 850, y: 702, width: 70, height: 365, strength: 0.9, phase: 2.8 },
-  { x: 1095, y: 688, width: 88, height: 440, strength: 1.05, phase: 4.1 },
+  { x: 145, y: 690, width: 78, height: 420, strength: 1.0, phase: 0.0 },
+  { x: 315, y: 706, width: 54, height: 310, strength: 0.8, phase: 1.4 },
+  { x: 965, y: 704, width: 58, height: 325, strength: 0.85, phase: 2.8 },
+  { x: 1135, y: 688, width: 82, height: 435, strength: 1.05, phase: 4.1 },
 ]);
 
 /**
- * Core copper commutator rotor rings rendered at stage center.
+ * Centered two-node commutator rig geometry.
  */
 export const ROTOR_CONFIG = Object.freeze({
   centerX: 640,
-  centerY: 382,
-  rings: [
-    { radius: 215, teeth: 18, speed: 0.12, thickness: 18, dir: 1 },
-    { radius: 158, teeth: 12, speed: -0.24, thickness: 22, dir: -1 },
-    { radius: 104, teeth: 8, speed: 0.42, thickness: 16, dir: 1 },
-  ],
-  satelliteCount: 4,
-  satelliteOrbit: 268,
+  centerY: 372,
+  rotorRadius: 116,
+  brushRadius: 184,
+  outerGuideRadius: 238,
+  baseSpinSpeed: 0.9, // rad/s during PLAY
 });
 
 export const INITIAL_STATE = Object.freeze({
   level: 1,
   maxLevels: 5,
   sync: 0,
+  dcFlow: 0,
   hull: 100,
   elapsed: 0,
   score: 0,

@@ -11,10 +11,11 @@ import {
 } from "./config.js";
 
 /**
- * G1099 "Nautilus Commutator" - Phase 01 Core Loop & Abyssal Canvas
+ * G1099 "Nautilus Commutator" - Phase 02 Clean Visuals & Two-Node Rig
  *
- * Exposes `window.gameState` as a stable contract so subsequent phases can
- * safely attach level definitions, gameplay entities, and interrupt handlers.
+ * Layered abyssal trench, hydrothermal vent chimneys, and 1 centered two-node
+ * commutator rig with spinning rotor, glowing copper brush contacts, cyan (+)
+ * vs. amber (−) polarity arcs, A/D or Click flip controls, and spark arcs.
  */
 
 const canvas = document.getElementById("gameCanvas");
@@ -23,8 +24,8 @@ const ctx = canvas.getContext("2d");
 const dom = {
   hudState: document.getElementById("hudState"),
   hudLevel: document.getElementById("hudLevel"),
-  hudSync: document.getElementById("hudSync"),
-  hudHull: document.getElementById("hudHull"),
+  hudDcFlow: document.getElementById("hudDcFlow"),
+  hudFlowPill: document.querySelector(".pill-flow"),
   hudTime: document.getElementById("hudTime"),
   hudBottom: document.getElementById("hudBottom"),
   overlay: document.getElementById("overlay"),
@@ -54,6 +55,7 @@ const gameState = {
   level: INITIAL_STATE.level,
   maxLevels: INITIAL_STATE.maxLevels,
   sync: INITIAL_STATE.sync,
+  dcFlow: INITIAL_STATE.dcFlow,
   hull: INITIAL_STATE.hull,
   score: INITIAL_STATE.score,
   elapsed: INITIAL_STATE.elapsed,
@@ -62,7 +64,14 @@ const gameState = {
   frameCount: 0,
   runId: 0,
 
-  // Phase 02+ extension slots
+  // Phase 02 two-node commutator rig state
+  rotorAngle: 0,
+  brushPolarity: 1, // +1 => Left Cyan (+), Right Amber (−); -1 => flipped
+  aligned: true,
+  flipCount: 0,
+  flipFlash: 0,
+
+  // Extension slots
   levels: [],
   interrupts: [],
   activeInterrupt: null,
@@ -73,7 +82,6 @@ const gameState = {
     onRestart: null,
   },
 
-  // Safe state helpers for later phases & automated checks
   setState(nextMode) {
     if (!Object.values(STATES).includes(nextMode)) return false;
     const prev = this.mode;
@@ -90,16 +98,30 @@ const gameState = {
     this.runId += 1;
     this.level = INITIAL_STATE.level;
     this.sync = INITIAL_STATE.sync;
+    this.dcFlow = INITIAL_STATE.dcFlow;
     this.hull = INITIAL_STATE.hull;
     this.score = INITIAL_STATE.score;
     this.elapsed = INITIAL_STATE.elapsed;
+    this.rotorAngle = 0;
+    this.brushPolarity = 1;
+    this.aligned = true;
+    this.flipCount = 0;
+    this.flipFlash = 0;
     this.paused = false;
     this.activeInterrupt = null;
+    sparkArcs.length = 0;
     resetParticles();
     if (typeof this.hooks.onRestart === "function") {
       this.hooks.onRestart(this);
     }
     this.setState(autoPlay ? STATES.PLAY : STATES.MENU);
+  },
+
+  flipPolarity() {
+    this.brushPolarity = -this.brushPolarity;
+    this.flipCount += 1;
+    this.flipFlash = 1;
+    spawnFlipSparks();
   },
 
   registerInterrupt(interrupt) {
@@ -117,20 +139,21 @@ const gameState = {
 
 window.gameState = gameState;
 
-// ---------- Ambient Particles (Vent Bubbles & Deep Snow) ----------
+// ---------- Ambient Particles & Flip Sparks ----------
 const bubbles = [];
 const marineSnow = [];
+const sparkArcs = [];
 
 function createBubble(vent) {
   return {
-    x: vent.x + (Math.random() - 0.5) * (vent.width * 0.65),
+    x: vent.x + (Math.random() - 0.5) * (vent.width * 0.6),
     y: vent.y - Math.random() * 140,
-    r: 1.5 + Math.random() * 4.5,
-    vy: 28 + Math.random() * 58 * vent.strength,
-    driftAmp: 8 + Math.random() * 18,
-    driftFreq: 1.2 + Math.random() * 1.8,
+    r: 1.5 + Math.random() * 4.0,
+    vy: 26 + Math.random() * 52 * vent.strength,
+    driftAmp: 7 + Math.random() * 15,
+    driftFreq: 1.1 + Math.random() * 1.6,
     phase: Math.random() * Math.PI * 2,
-    alpha: 0.25 + Math.random() * 0.55,
+    alpha: 0.22 + Math.random() * 0.48,
     ventIndex: VENTS.indexOf(vent),
   };
 }
@@ -138,7 +161,7 @@ function createBubble(vent) {
 function resetParticles() {
   bubbles.length = 0;
   for (const vent of VENTS) {
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; i < 12; i++) {
       const b = createBubble(vent);
       b.y = Math.random() * CANVAS.HEIGHT;
       bubbles.push(b);
@@ -146,14 +169,35 @@ function resetParticles() {
   }
 
   marineSnow.length = 0;
-  for (let i = 0; i < 65; i++) {
+  for (let i = 0; i < 58; i++) {
     marineSnow.push({
       x: Math.random() * CANVAS.WIDTH,
       y: Math.random() * CANVAS.HEIGHT,
-      r: 0.8 + Math.random() * 1.8,
-      vx: -6 + Math.random() * 12,
-      vy: 6 + Math.random() * 14,
-      alpha: 0.08 + Math.random() * 0.24,
+      r: 0.8 + Math.random() * 1.6,
+      vx: -5 + Math.random() * 10,
+      vy: 6 + Math.random() * 12,
+      alpha: 0.08 + Math.random() * 0.22,
+    });
+  }
+}
+
+function spawnFlipSparks() {
+  const { centerX: cx, centerY: cy, rotorRadius, brushRadius } = ROTOR_CONFIG;
+  const sides = [-1, 1];
+  for (const side of sides) {
+    const polarity = side === -1 ? gameState.brushPolarity : -gameState.brushPolarity;
+    const isCyan = polarity > 0;
+    sparkArcs.push({
+      side,
+      x0: cx + side * (brushRadius - 22),
+      y0: cy + (Math.random() - 0.5) * 14,
+      x1: cx + side * (rotorRadius + 6),
+      y1: cy + (Math.random() - 0.5) * 26,
+      life: 0.34,
+      maxLife: 0.34,
+      color: isCyan ? PALETTE.cyanCore : PALETTE.amberCore,
+      glow: isCyan ? PALETTE.cyan : PALETTE.amber,
+      seed: Math.random() * 100,
     });
   }
 }
@@ -174,48 +218,68 @@ function syncOverlayUI() {
   }
 
   if (mode === STATES.MENU) {
-    dom.overlayEyebrow.textContent = `${GAME_ID} · TRENCH RIG`;
+    dom.overlayEyebrow.textContent = `${GAME_ID} · TWO-NODE RIG`;
     dom.overlayTitle.innerHTML = "NAUTILUS<br />COMMUTATOR";
-    dom.overlaySubtitle.textContent = "1280×720 · CORE ONLINE";
+    dom.overlaySubtitle.textContent = "A / D OR CLICK TO FLIP POLARITY";
     dom.btnPlay.textContent = "PLAY";
   } else if (mode === STATES.WIN) {
     dom.overlayEyebrow.textContent = `${GAME_ID} · SYNC LOCKED`;
     dom.overlayTitle.innerHTML = "COMMUTATION<br />COMPLETE";
-    dom.overlaySubtitle.textContent = `TIME ${gameState.elapsed.toFixed(1)}s · HULL ${Math.round(gameState.hull)}%`;
+    dom.overlaySubtitle.textContent = `TIME ${gameState.elapsed.toFixed(1)}s · DC FLOW ${Math.round(gameState.dcFlow)}%`;
     dom.btnPlay.textContent = "PLAY AGAIN";
   } else if (mode === STATES.LOSE) {
     dom.overlayEyebrow.textContent = `${GAME_ID} · BREACH`;
     dom.overlayTitle.innerHTML = "PRESSURE<br />FAILURE";
-    dom.overlaySubtitle.textContent = `SYNC ${Math.round(gameState.sync)}% · R TO RETRY`;
+    dom.overlaySubtitle.textContent = `DC FLOW ${Math.round(gameState.dcFlow)}% · R TO RETRY`;
     dom.btnPlay.textContent = "RETRY";
   }
 }
 
 function updateHUD() {
   dom.hudLevel.textContent = `L${String(gameState.level).padStart(2, "0")}`;
-  dom.hudSync.textContent = `${Math.round(gameState.sync)}%`;
-  dom.hudHull.textContent = `${Math.round(gameState.hull)}%`;
+  dom.hudDcFlow.textContent = `${Math.round(gameState.dcFlow)}%`;
   dom.hudTime.textContent = `${gameState.elapsed.toFixed(1).padStart(4, "0")}s`;
   dom.hudState.textContent = gameState.paused ? "PAUSE" : gameState.mode;
+  if (dom.hudFlowPill) {
+    dom.hudFlowPill.dataset.aligned = String(gameState.aligned);
+  }
 }
 
 // ---------- Simulation Update (clamped dt <= 0.05s) ----------
+function computeAlignment() {
+  // Rotor's positive (cyan) half occupies local angle [pi/2, 3pi/2] (left side at angle=0).
+  // cos(rotorAngle) > 0 means positive half faces LEFT, negative half faces RIGHT.
+  const rotorLeftPolarity = Math.cos(gameState.rotorAngle) >= 0 ? 1 : -1;
+  return rotorLeftPolarity === gameState.brushPolarity;
+}
+
 function update(dt) {
   gameState.ambientTime += dt;
   gameState.lastDt = dt;
   gameState.frameCount += 1;
 
-  // Update rising bioluminescent vent bubbles
+  // Decay flip flash
+  if (gameState.flipFlash > 0) {
+    gameState.flipFlash = Math.max(0, gameState.flipFlash - dt * 3.8);
+  }
+
+  // Update spark arcs
+  for (let i = sparkArcs.length - 1; i >= 0; i--) {
+    sparkArcs[i].life -= dt;
+    if (sparkArcs[i].life <= 0) sparkArcs.splice(i, 1);
+  }
+
+  // Update rising hydrothermal vent bubbles
   for (let i = 0; i < bubbles.length; i++) {
     const b = bubbles[i];
     b.y -= b.vy * dt;
     b.phase += b.driftFreq * dt;
     if (b.y < -20) {
       const vent = VENTS[b.ventIndex];
-      b.x = vent.x + (Math.random() - 0.5) * (vent.width * 0.65);
+      b.x = vent.x + (Math.random() - 0.5) * (vent.width * 0.6);
       b.y = vent.y - 8;
-      b.vy = 28 + Math.random() * 58 * vent.strength;
-      b.alpha = 0.25 + Math.random() * 0.55;
+      b.vy = 26 + Math.random() * 52 * vent.strength;
+      b.alpha = 0.22 + Math.random() * 0.48;
     }
   }
 
@@ -232,19 +296,31 @@ function update(dt) {
     if (s.x > CANVAS.WIDTH + 6) s.x = -6;
   }
 
+  // Spin rotor gently in menu, briskly in play
   if (gameState.mode === STATES.PLAY && !gameState.paused) {
     gameState.elapsed += dt;
+    gameState.rotorAngle += ROTOR_CONFIG.baseSpinSpeed * dt;
+    gameState.aligned = computeAlignment();
+    const targetFlow = gameState.aligned ? 100 : 12;
+    const rate = gameState.aligned ? 1.8 : 2.2;
+    gameState.dcFlow += (targetFlow - gameState.dcFlow) * Math.min(1, dt * rate);
+    gameState.sync = gameState.dcFlow;
+
     if (typeof gameState.hooks.onUpdate === "function") {
       gameState.hooks.onUpdate(dt, gameState);
     }
+  } else if (gameState.mode === STATES.MENU) {
+    gameState.rotorAngle += ROTOR_CONFIG.baseSpinSpeed * 0.42 * dt;
+    gameState.aligned = computeAlignment();
+    gameState.dcFlow = gameState.aligned ? 84 : 32;
   }
 }
 
-// ---------- Rendering ----------
+// ---------- Rendering: Layered Trench & Hydrothermal Chimneys ----------
 function drawAbyssalBackdrop(t) {
   const bg = ctx.createLinearGradient(0, 0, 0, CANVAS.HEIGHT);
   bg.addColorStop(0, PALETTE.abyssTop);
-  bg.addColorStop(0.52, PALETTE.abyssMid);
+  bg.addColorStop(0.5, PALETTE.abyssMid);
   bg.addColorStop(1, PALETTE.abyssBottom);
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, CANVAS.WIDTH, CANVAS.HEIGHT);
@@ -252,54 +328,87 @@ function drawAbyssalBackdrop(t) {
   // Subtle volumetric light shafts from above
   ctx.save();
   for (let i = 0; i < 4; i++) {
-    const sway = Math.sin(t * 0.22 + i * 1.6) * 28;
-    const x = 180 + i * 310 + sway;
-    const shaft = ctx.createLinearGradient(x, 0, x + 90, CANVAS.HEIGHT * 0.8);
-    shaft.addColorStop(0, "rgba(46, 242, 255, 0.045)");
-    shaft.addColorStop(0.55, "rgba(22, 120, 148, 0.02)");
+    const sway = Math.sin(t * 0.2 + i * 1.7) * 24;
+    const x = 160 + i * 320 + sway;
+    const shaft = ctx.createLinearGradient(x, 0, x + 80, CANVAS.HEIGHT * 0.82);
+    shaft.addColorStop(0, "rgba(46, 242, 255, 0.04)");
+    shaft.addColorStop(0.55, "rgba(22, 120, 148, 0.018)");
     shaft.addColorStop(1, "rgba(0, 0, 0, 0)");
     ctx.fillStyle = shaft;
     ctx.beginPath();
-    ctx.moveTo(x - 40, 0);
-    ctx.lineTo(x + 80, 0);
-    ctx.lineTo(x + 220, CANVAS.HEIGHT * 0.85);
-    ctx.lineTo(x - 10, CANVAS.HEIGHT * 0.85);
+    ctx.moveTo(x - 38, 0);
+    ctx.lineTo(x + 74, 0);
+    ctx.lineTo(x + 210, CANVAS.HEIGHT * 0.86);
+    ctx.lineTo(x - 16, CANVAS.HEIGHT * 0.86);
     ctx.closePath();
     ctx.fill();
   }
   ctx.restore();
 
-  // Far trench canyon silhouette walls
-  ctx.fillStyle = PALETTE.ridgeFar;
+  // Depth Layer 1: Distant hazy trench wall
+  ctx.fillStyle = "#04111c";
   ctx.beginPath();
-  ctx.moveTo(0, 180);
-  ctx.lineTo(130, 290);
-  ctx.lineTo(195, 455);
-  ctx.lineTo(310, 560);
-  ctx.lineTo(490, 625);
-  ctx.lineTo(790, 625);
-  ctx.lineTo(980, 550);
-  ctx.lineTo(1090, 445);
-  ctx.lineTo(1165, 280);
-  ctx.lineTo(1280, 165);
+  ctx.moveTo(0, 130);
+  ctx.lineTo(150, 210);
+  ctx.lineTo(270, 340);
+  ctx.lineTo(410, 465);
+  ctx.lineTo(540, 520);
+  ctx.lineTo(740, 520);
+  ctx.lineTo(870, 460);
+  ctx.lineTo(1010, 330);
+  ctx.lineTo(1140, 205);
+  ctx.lineTo(1280, 125);
   ctx.lineTo(1280, CANVAS.HEIGHT);
   ctx.lineTo(0, CANVAS.HEIGHT);
   ctx.closePath();
   ctx.fill();
 
-  // Near jagged trench floor
+  // Depth Layer 2: Mid canyon ridge with faint cyan rim line
+  ctx.fillStyle = PALETTE.ridgeFar;
+  ctx.beginPath();
+  ctx.moveTo(0, 260);
+  ctx.lineTo(115, 340);
+  ctx.lineTo(195, 480);
+  ctx.lineTo(340, 565);
+  ctx.lineTo(510, 615);
+  ctx.lineTo(770, 615);
+  ctx.lineTo(950, 560);
+  ctx.lineTo(1085, 472);
+  ctx.lineTo(1170, 332);
+  ctx.lineTo(1280, 250);
+  ctx.lineTo(1280, CANVAS.HEIGHT);
+  ctx.lineTo(0, CANVAS.HEIGHT);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = "rgba(46, 242, 255, 0.08)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(0, 260);
+  ctx.lineTo(115, 340);
+  ctx.lineTo(195, 480);
+  ctx.lineTo(340, 565);
+  ctx.lineTo(510, 615);
+  ctx.lineTo(770, 615);
+  ctx.lineTo(950, 560);
+  ctx.lineTo(1085, 472);
+  ctx.lineTo(1170, 332);
+  ctx.lineTo(1280, 250);
+  ctx.stroke();
+
+  // Depth Layer 3: Foreground jagged trench floor
   ctx.fillStyle = PALETTE.ridgeNear;
   ctx.beginPath();
-  ctx.moveTo(0, 585);
-  ctx.lineTo(120, 620);
-  ctx.lineTo(255, 650);
-  ctx.lineTo(380, 635);
+  ctx.moveTo(0, 575);
+  ctx.lineTo(110, 615);
+  ctx.lineTo(240, 648);
+  ctx.lineTo(370, 634);
   ctx.lineTo(540, 678);
   ctx.lineTo(740, 678);
-  ctx.lineTo(900, 632);
-  ctx.lineTo(1025, 654);
-  ctx.lineTo(1170, 616);
-  ctx.lineTo(1280, 580);
+  ctx.lineTo(910, 632);
+  ctx.lineTo(1040, 650);
+  ctx.lineTo(1180, 612);
+  ctx.lineTo(1280, 572);
   ctx.lineTo(1280, CANVAS.HEIGHT);
   ctx.lineTo(0, CANVAS.HEIGHT);
   ctx.closePath();
@@ -312,7 +421,7 @@ function drawBioluminescentVents(t) {
     const pulse = 0.86 + Math.sin(t * 2.1 + vent.phase) * 0.14;
     const plumeH = vent.height * pulse;
 
-    // Rising cyan thermal plume
+    // Rising cyan hydrothermal plume
     ctx.save();
     ctx.globalCompositeOperation = "screen";
     const plume = ctx.createRadialGradient(
@@ -321,37 +430,48 @@ function drawBioluminescentVents(t) {
       6,
       vent.x,
       vent.y - plumeH * 0.36,
-      plumeH * 0.62
+      plumeH * 0.6
     );
-    plume.addColorStop(0, "rgba(106, 255, 255, 0.42)");
-    plume.addColorStop(0.28, "rgba(46, 242, 255, 0.18)");
-    plume.addColorStop(0.7, "rgba(10, 140, 166, 0.05)");
+    plume.addColorStop(0, "rgba(106, 255, 255, 0.36)");
+    plume.addColorStop(0.28, "rgba(46, 242, 255, 0.15)");
+    plume.addColorStop(0.7, "rgba(10, 140, 166, 0.04)");
     plume.addColorStop(1, "rgba(0, 0, 0, 0)");
     ctx.fillStyle = plume;
     ctx.beginPath();
-    ctx.ellipse(vent.x, vent.y - plumeH * 0.25, vent.width * 1.15, plumeH * 0.58, 0, 0, Math.PI * 2);
+    ctx.ellipse(vent.x, vent.y - plumeH * 0.25, vent.width * 1.1, plumeH * 0.56, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
-    // Basalt vent chimney
-    ctx.fillStyle = "#081520";
+    // Basalt hydrothermal vent chimney
+    ctx.fillStyle = "#081622";
     ctx.beginPath();
     ctx.moveTo(vent.x - vent.width * 0.72, CANVAS.HEIGHT);
-    ctx.lineTo(vent.x - vent.width * 0.42, vent.y - 26);
-    ctx.lineTo(vent.x - vent.width * 0.24, vent.y - 34);
-    ctx.lineTo(vent.x + vent.width * 0.24, vent.y - 34);
-    ctx.lineTo(vent.x + vent.width * 0.44, vent.y - 24);
+    ctx.lineTo(vent.x - vent.width * 0.52, vent.y + 8);
+    ctx.lineTo(vent.x - vent.width * 0.38, vent.y - 32);
+    ctx.lineTo(vent.x - vent.width * 0.22, vent.y - 42);
+    ctx.lineTo(vent.x + vent.width * 0.22, vent.y - 42);
+    ctx.lineTo(vent.x + vent.width * 0.4, vent.y - 30);
+    ctx.lineTo(vent.x + vent.width * 0.54, vent.y + 10);
     ctx.lineTo(vent.x + vent.width * 0.74, CANVAS.HEIGHT);
     ctx.closePath();
     ctx.fill();
 
+    // Chimney mineral rim highlight
+    ctx.strokeStyle = "rgba(110, 210, 230, 0.14)";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(vent.x - vent.width * 0.22, vent.y - 42);
+    ctx.lineTo(vent.x - vent.width * 0.38, vent.y - 32);
+    ctx.lineTo(vent.x - vent.width * 0.52, vent.y + 8);
+    ctx.stroke();
+
     // Glowing cyan vent lip
     ctx.save();
     ctx.shadowColor = PALETTE.cyan;
-    ctx.shadowBlur = 18;
+    ctx.shadowBlur = 16;
     ctx.fillStyle = PALETTE.cyanCore;
     ctx.beginPath();
-    ctx.ellipse(vent.x, vent.y - 33, vent.width * 0.24, 5.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(vent.x, vent.y - 41, vent.width * 0.23, 5, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
@@ -361,10 +481,10 @@ function drawBioluminescentVents(t) {
     const x = b.x + Math.sin(b.phase) * b.driftAmp;
     ctx.beginPath();
     ctx.arc(x, b.y, b.r, 0, Math.PI * 2);
-    ctx.fillStyle = `rgba(110, 250, 255, ${b.alpha * 0.3})`;
+    ctx.fillStyle = `rgba(110, 250, 255, ${b.alpha * 0.28})`;
     ctx.fill();
     ctx.lineWidth = 1;
-    ctx.strokeStyle = `rgba(180, 255, 255, ${b.alpha * 0.65})`;
+    ctx.strokeStyle = `rgba(180, 255, 255, ${b.alpha * 0.58})`;
     ctx.stroke();
   }
   ctx.restore();
@@ -381,171 +501,277 @@ function drawMarineSnow() {
   ctx.restore();
 }
 
-function drawCopperRotorRing(cx, cy, ring, angle, speedBoost) {
-  const { radius, teeth, thickness } = ring;
-  const toothOuter = radius + thickness * 0.78;
-  const toothInner = radius - thickness * 0.5;
-  const step = (Math.PI * 2) / teeth;
-
+// ---------- Rendering: Centered Two-Node Commutator Rig ----------
+function drawEnergyArc(x0, y0, x1, y1, color, glow, aligned, time, phase) {
   ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate(angle);
-
-  // Subtle warm copper aura
-  ctx.shadowColor = speedBoost > 1 ? "rgba(255, 184, 108, 0.55)" : "rgba(232, 141, 72, 0.38)";
-  ctx.shadowBlur = speedBoost > 1 ? 24 : 16;
-
-  // Metallic ring gradient
-  const grad = ctx.createLinearGradient(-radius, -radius, radius, radius);
-  grad.addColorStop(0, PALETTE.copperBright);
-  grad.addColorStop(0.35, PALETTE.copper);
-  grad.addColorStop(0.7, PALETTE.copperMid);
-  grad.addColorStop(1, PALETTE.copperDark);
-
-  ctx.fillStyle = grad;
-  ctx.beginPath();
-  for (let i = 0; i < teeth; i++) {
-    const a0 = i * step;
-    const a1 = a0 + step * 0.22;
-    const a2 = a0 + step * 0.48;
-    const a3 = a0 + step * 0.7;
-    if (i === 0) ctx.moveTo(Math.cos(a0) * radius, Math.sin(a0) * radius);
-    ctx.lineTo(Math.cos(a1) * toothOuter, Math.sin(a1) * toothOuter);
-    ctx.lineTo(Math.cos(a2) * toothOuter, Math.sin(a2) * toothOuter);
-    ctx.lineTo(Math.cos(a3) * radius, Math.sin(a3) * radius);
-    ctx.arc(0, 0, radius, a3, (i + 1) * step);
-  }
-  ctx.closePath();
-
-  // Inner cutout via even-odd rule
-  ctx.moveTo(toothInner, 0);
-  ctx.arc(0, 0, toothInner, 0, Math.PI * 2, true);
-  ctx.fill("evenodd");
-
-  // Crisp inner highlight bezel
-  ctx.shadowBlur = 0;
-  ctx.lineWidth = 1.6;
-  ctx.strokeStyle = "rgba(255, 224, 178, 0.5)";
-  ctx.beginPath();
-  ctx.arc(0, 0, radius - 1, 0, Math.PI * 2);
-  ctx.stroke();
-
-  // Glowing cyan commutator slots
-  ctx.lineWidth = 2.6;
-  ctx.strokeStyle = "rgba(46, 242, 255, 0.78)";
-  ctx.shadowColor = PALETTE.cyan;
-  ctx.shadowBlur = 10;
-  for (let i = 0; i < teeth; i++) {
-    const a = i * step + step * 0.35;
-    const r0 = toothInner + 4;
-    const r1 = radius - 3;
-    ctx.beginPath();
-    ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
-    ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1);
-    ctx.stroke();
+  const segs = 9;
+  const jitter = aligned ? 3.5 : 10.5;
+  ctx.strokeStyle = color;
+  ctx.shadowColor = glow;
+  ctx.shadowBlur = aligned ? 18 : 6;
+  ctx.lineWidth = aligned ? 3.6 : 1.8;
+  if (!aligned) {
+    ctx.setLineDash([7, 7]);
+    ctx.globalAlpha = 0.55;
   }
 
-  ctx.restore();
-}
-
-function drawNautilusCommutator(t) {
-  const { centerX: cx, centerY: cy, rings, satelliteCount, satelliteOrbit } = ROTOR_CONFIG;
-  const speedBoost = gameState.mode === STATES.PLAY && !gameState.paused ? 1.55 : 0.75;
-
-  // Ambient halo behind core assembly
-  ctx.save();
-  ctx.globalCompositeOperation = "screen";
-  const halo = ctx.createRadialGradient(cx, cy, 24, cx, cy, 320);
-  halo.addColorStop(0, "rgba(232, 141, 72, 0.24)");
-  halo.addColorStop(0.45, "rgba(46, 242, 255, 0.14)");
-  halo.addColorStop(1, "rgba(0, 0, 0, 0)");
-  ctx.fillStyle = halo;
   ctx.beginPath();
-  ctx.arc(cx, cy, 320, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-
-  // Outer brass orbital guide ring
-  ctx.save();
-  ctx.strokeStyle = "rgba(217, 176, 102, 0.2)";
-  ctx.lineWidth = 1.5;
-  ctx.setLineDash([10, 14]);
-  ctx.beginPath();
-  ctx.arc(cx, cy, satelliteOrbit, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  // Satellite copper brush nodes
-  for (let i = 0; i < satelliteCount; i++) {
-    const a = t * 0.16 * speedBoost + (i * Math.PI * 2) / satelliteCount;
-    const sx = cx + Math.cos(a) * satelliteOrbit;
-    const sy = cy + Math.sin(a) * satelliteOrbit;
-
-    // Conduit beam to rotor
-    ctx.strokeStyle = "rgba(46, 242, 255, 0.22)";
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(cx + Math.cos(a) * 215, cy + Math.sin(a) * 215);
-    ctx.lineTo(sx, sy);
-    ctx.stroke();
-
-    ctx.fillStyle = PALETTE.copperMid;
-    ctx.strokeStyle = PALETTE.copperBright;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(sx, sy, 12, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = PALETTE.cyanCore;
-    ctx.shadowColor = PALETTE.cyan;
-    ctx.shadowBlur = 12;
-    ctx.beginPath();
-    ctx.arc(sx, sy, 4.2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.shadowBlur = 0;
-  }
-  ctx.restore();
-
-  // Concentric rotating copper commutator rings
-  for (const ring of rings) {
-    drawCopperRotorRing(cx, cy, ring, t * ring.speed * speedBoost, speedBoost);
-  }
-
-  // Central Nautilus spiral core
-  ctx.save();
-  ctx.translate(cx, cy);
-  const coreGlow = ctx.createRadialGradient(0, 0, 4, 0, 0, 62);
-  coreGlow.addColorStop(0, PALETTE.cyanCore);
-  coreGlow.addColorStop(0.45, "rgba(46, 242, 255, 0.52)");
-  coreGlow.addColorStop(1, "rgba(10, 140, 166, 0)");
-  ctx.fillStyle = coreGlow;
-  ctx.beginPath();
-  ctx.arc(0, 0, 62, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Inner copper housing
-  ctx.strokeStyle = PALETTE.copperBright;
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.arc(0, 0, 50, 0, Math.PI * 2);
-  ctx.stroke();
-
-  // Subtle logarithmic Nautilus spiral arc
-  ctx.rotate(t * 0.35 * speedBoost);
-  ctx.strokeStyle = "rgba(255, 245, 228, 0.9)";
-  ctx.lineWidth = 2.4;
-  ctx.beginPath();
-  for (let i = 0; i <= 54; i++) {
-    const theta = i * 0.22;
-    const r = 3 + i * 0.78;
-    const x = Math.cos(theta) * r;
-    const y = Math.sin(theta) * r;
+  for (let i = 0; i <= segs; i++) {
+    const u = i / segs;
+    const x = x0 + (x1 - x0) * u;
+    const env = Math.sin(u * Math.PI);
+    const wave =
+      Math.sin(time * (aligned ? 14 : 26) + i * 1.9 + phase) * jitter * env;
+    const y = y0 + (y1 - y0) * u + wave;
     if (i === 0) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
   }
   ctx.stroke();
   ctx.restore();
+}
+
+function drawCopperBrushNode(x, y, side, isCyan, aligned, labelKey) {
+  const accentCore = isCyan ? PALETTE.cyanCore : PALETTE.amberCore;
+  const accent = isCyan ? PALETTE.cyan : PALETTE.amber;
+  const dir = side; // -1 left, +1 right
+
+  ctx.save();
+  ctx.translate(x, y);
+
+  // Outer copper brush housing
+  const bodyW = 46;
+  const bodyH = 74;
+  const bodyGrad = ctx.createLinearGradient(-bodyW / 2, -bodyH / 2, bodyW / 2, bodyH / 2);
+  bodyGrad.addColorStop(0, PALETTE.copperBright);
+  bodyGrad.addColorStop(0.45, PALETTE.copper);
+  bodyGrad.addColorStop(1, PALETTE.copperDark);
+
+  ctx.shadowColor = aligned ? accent : "rgba(232, 141, 72, 0.35)";
+  ctx.shadowBlur = aligned ? 20 : 12;
+  ctx.fillStyle = bodyGrad;
+  ctx.beginPath();
+  ctx.roundRect(-bodyW / 2, -bodyH / 2, bodyW, bodyH, 12);
+  ctx.fill();
+
+  // Dark inner plate
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "#08141f";
+  ctx.beginPath();
+  ctx.roundRect(-bodyW / 2 + 5, -bodyH / 2 + 5, bodyW - 10, bodyH - 10, 8);
+  ctx.fill();
+
+  // Polarity glyph (+ for cyan, − for amber)
+  ctx.fillStyle = accentCore;
+  ctx.shadowColor = accent;
+  ctx.shadowBlur = 12;
+  ctx.font = "800 28px ui-monospace, Menlo, monospace";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(isCyan ? "+" : "−", 0, 1);
+
+  // Contact tip pointing inward toward the spinning rotor
+  ctx.shadowColor = PALETTE.copperBright;
+  ctx.shadowBlur = 12;
+  ctx.fillStyle = PALETTE.copperBright;
+  ctx.beginPath();
+  ctx.roundRect(-dir * (bodyW / 2) - (dir > 0 ? 12 : 0), -11, 12, 22, 4);
+  ctx.fill();
+
+  // Subtle key badge outside the node (A / D)
+  ctx.shadowBlur = 0;
+  const badgeX = dir * 52;
+  ctx.fillStyle = "rgba(5, 16, 26, 0.72)";
+  ctx.strokeStyle = isCyan ? "rgba(46, 242, 255, 0.45)" : "rgba(255, 170, 51, 0.45)";
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.roundRect(badgeX - 15, -14, 30, 28, 7);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = PALETTE.hudText;
+  ctx.font = "700 13px ui-monospace, Menlo, monospace";
+  ctx.fillText(labelKey, badgeX, 1);
+
+  ctx.restore();
+}
+
+function drawSpinningRotor(cx, cy, r, angle, aligned) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(angle);
+
+  // Positive (Cyan) Half-Ring: angles [pi/2, 3pi/2]
+  ctx.save();
+  ctx.shadowColor = PALETTE.cyan;
+  ctx.shadowBlur = aligned ? 22 : 12;
+  ctx.strokeStyle = PALETTE.cyan;
+  ctx.lineWidth = 22;
+  ctx.lineCap = "butt";
+  ctx.beginPath();
+  ctx.arc(0, 0, r, Math.PI * 0.5 + 0.08, Math.PI * 1.5 - 0.08);
+  ctx.stroke();
+
+  ctx.strokeStyle = PALETTE.cyanCore;
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(0, 0, r, Math.PI * 0.5 + 0.14, Math.PI * 1.5 - 0.14);
+  ctx.stroke();
+  ctx.restore();
+
+  // Negative (Amber) Half-Ring: angles [-pi/2, pi/2]
+  ctx.save();
+  ctx.shadowColor = PALETTE.amber;
+  ctx.shadowBlur = aligned ? 22 : 12;
+  ctx.strokeStyle = PALETTE.amber;
+  ctx.lineWidth = 22;
+  ctx.lineCap = "butt";
+  ctx.beginPath();
+  ctx.arc(0, 0, r, -Math.PI * 0.5 + 0.08, Math.PI * 0.5 - 0.08);
+  ctx.stroke();
+
+  ctx.strokeStyle = PALETTE.amberCore;
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(0, 0, r, -Math.PI * 0.5 + 0.14, Math.PI * 0.5 - 0.14);
+  ctx.stroke();
+  ctx.restore();
+
+  // Inner copper structural collar
+  ctx.strokeStyle = PALETTE.copper;
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.arc(0, 0, r - 18, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Subtle Nautilus polarity markers inside the rotor
+  ctx.font = "800 22px ui-monospace, Menlo, monospace";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = PALETTE.cyanCore;
+  ctx.fillText("+", -r + 42, 1);
+  ctx.fillStyle = PALETTE.amberCore;
+  ctx.fillText("−", r - 42, 1);
+
+  ctx.restore();
+}
+
+function drawSparkArcs() {
+  for (const s of sparkArcs) {
+    const alpha = Math.max(0, s.life / s.maxLife);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = s.color;
+    ctx.shadowColor = s.glow;
+    ctx.shadowBlur = 20;
+    ctx.lineWidth = 2.6 * alpha + 0.8;
+    ctx.beginPath();
+    const segs = 7;
+    for (let i = 0; i <= segs; i++) {
+      const u = i / segs;
+      const x = s.x0 + (s.x1 - s.x0) * u;
+      const env = Math.sin(u * Math.PI);
+      const y = s.y0 + (s.y1 - s.y0) * u + Math.sin(s.seed + i * 2.7 + alpha * 16) * 20 * env;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function drawTwoNodeRig(t) {
+  const { centerX: cx, centerY: cy, rotorRadius, brushRadius, outerGuideRadius } = ROTOR_CONFIG;
+  const aligned = gameState.aligned;
+  const leftIsCyan = gameState.brushPolarity > 0;
+  const rightIsCyan = !leftIsCyan;
+
+  // Ambient aura behind rig
+  ctx.save();
+  ctx.globalCompositeOperation = "screen";
+  const aura = ctx.createRadialGradient(cx, cy, 30, cx, cy, 310);
+  aura.addColorStop(0, aligned ? "rgba(46, 242, 255, 0.2)" : "rgba(255, 170, 51, 0.16)");
+  aura.addColorStop(0.5, "rgba(232, 141, 72, 0.08)");
+  aura.addColorStop(1, "rgba(0, 0, 0, 0)");
+  ctx.fillStyle = aura;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 310, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Outer brass guide ring (generous spacing)
+  ctx.save();
+  ctx.strokeStyle = aligned ? "rgba(46, 242, 255, 0.28)" : "rgba(255, 170, 51, 0.28)";
+  ctx.lineWidth = 1.6;
+  ctx.setLineDash([12, 16]);
+  ctx.beginPath();
+  ctx.arc(cx, cy, outerGuideRadius, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+
+  // Polarity arcs connecting each brush contact tip to the rotor rim
+  const leftBrushX = cx - brushRadius;
+  const rightBrushX = cx + brushRadius;
+  drawEnergyArc(
+    leftBrushX + 26,
+    cy,
+    cx - rotorRadius - 10,
+    cy,
+    leftIsCyan ? PALETTE.cyanCore : PALETTE.amberCore,
+    leftIsCyan ? PALETTE.cyan : PALETTE.amber,
+    aligned,
+    t,
+    0
+  );
+  drawEnergyArc(
+    rightBrushX - 26,
+    cy,
+    cx + rotorRadius + 10,
+    cy,
+    rightIsCyan ? PALETTE.cyanCore : PALETTE.amberCore,
+    rightIsCyan ? PALETTE.cyan : PALETTE.amber,
+    aligned,
+    t,
+    2.4
+  );
+
+  // Spinning split-ring commutator rotor
+  drawSpinningRotor(cx, cy, rotorRadius, gameState.rotorAngle, aligned);
+
+  // Central hub core
+  ctx.save();
+  ctx.translate(cx, cy);
+  const hubGlow = ctx.createRadialGradient(0, 0, 4, 0, 0, 46);
+  hubGlow.addColorStop(0, aligned ? PALETTE.cyanCore : PALETTE.amberCore);
+  hubGlow.addColorStop(0.55, aligned ? "rgba(46, 242, 255, 0.45)" : "rgba(255, 170, 51, 0.4)");
+  hubGlow.addColorStop(1, "rgba(0, 0, 0, 0)");
+  ctx.fillStyle = hubGlow;
+  ctx.beginPath();
+  ctx.arc(0, 0, 46, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = PALETTE.copperBright;
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.arc(0, 0, 28, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Flip pulse ring
+  if (gameState.flipFlash > 0) {
+    ctx.strokeStyle = `rgba(255, 245, 220, ${gameState.flipFlash * 0.7})`;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, 28 + (1 - gameState.flipFlash) * 70, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Two opposing glowing copper brush nodes
+  drawCopperBrushNode(leftBrushX, cy, -1, leftIsCyan, aligned, "A");
+  drawCopperBrushNode(rightBrushX, cy, 1, rightIsCyan, aligned, "D");
+
+  // Soft spark arcs on flip
+  drawSparkArcs();
 }
 
 function drawVignette() {
@@ -567,7 +793,7 @@ function render() {
   const t = gameState.ambientTime;
   drawAbyssalBackdrop(t);
   drawBioluminescentVents(t);
-  drawNautilusCommutator(t);
+  drawTwoNodeRig(t);
   drawMarineSnow();
 
   if (typeof gameState.hooks.onRender === "function") {
@@ -606,6 +832,12 @@ dom.btnRestart.addEventListener("click", () => {
   gameState.restart(true);
 });
 
+canvas.addEventListener("click", () => {
+  if (gameState.mode === STATES.PLAY && !gameState.paused) {
+    gameState.flipPolarity();
+  }
+});
+
 window.addEventListener("keydown", (event) => {
   if (event.repeat) return;
   const key = event.key.toLowerCase();
@@ -615,6 +847,12 @@ window.addEventListener("keydown", (event) => {
   } else if (key === "p" && gameState.mode === STATES.PLAY) {
     gameState.paused = !gameState.paused;
     syncOverlayUI();
+  } else if (
+    (key === "a" || key === "d" || key === "arrowleft" || key === "arrowright") &&
+    gameState.mode === STATES.PLAY &&
+    !gameState.paused
+  ) {
+    gameState.flipPolarity();
   } else if ((key === "enter" || key === " ") && gameState.mode !== STATES.PLAY) {
     event.preventDefault();
     if (gameState.mode === STATES.MENU) {

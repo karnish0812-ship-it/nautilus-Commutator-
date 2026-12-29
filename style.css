@@ -130,6 +130,23 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.pill-flow {
+  border-color: rgba(46, 242, 255, 0.28);
+}
+
+.pill-flow[data-aligned="true"] {
+  border-color: rgba(46, 242, 255, 0.56);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28), 0 0 14px rgba(46, 242, 255, 0.18);
+}
+
+.pill-flow[data-aligned="false"] {
+  border-color: rgba(255, 170, 51, 0.5);
+}
+
+.pill-flow[data-aligned="false"] .metric-val {
+  color: #ffaa33;
+}
+
 .metric-key {
   color: var(--text-dim);
   font-size: 10px;
