@@ -74,6 +74,14 @@ export const FLOW_CONFIG = Object.freeze({
   smoothThreshold: 35, // dcFlow % above which ballast cable pulses travel smoothly
 });
 
+export const BATTERY_CONFIG = Object.freeze({
+  initial: 100,
+  lowThreshold: 25,
+  trickleRate: 4.5, // % per second passive recharge when idle and not overheating
+  idleDelay: 0.65, // seconds after last flip before trickle recharge resumes
+  interpSpeed: 6.5, // smoothing factor for displayed battery values
+});
+
 export const INITIAL_STATE = Object.freeze({
   level: 1,
   maxLevels: 5,

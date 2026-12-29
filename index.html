@@ -65,6 +65,26 @@
         </div>
       </section>
 
+      <!-- Dual Battery Gauge (bottom-left, never blocks commutator rig) -->
+      <aside class="hud hud-bottom-left" aria-label="Dual Battery Gauge">
+        <div class="battery-panel" id="batteryPanel">
+          <div class="battery-row" id="batARow" data-low="false">
+            <span class="bat-label">BAT A</span>
+            <span class="bat-track">
+              <span class="bat-fill" id="batAFill"></span>
+            </span>
+            <span class="bat-val" id="batAVal">100%</span>
+          </div>
+          <div class="battery-row" id="batBRow" data-low="false">
+            <span class="bat-label">BAT B</span>
+            <span class="bat-track">
+              <span class="bat-fill" id="batBFill"></span>
+            </span>
+            <span class="bat-val" id="batBVal">100%</span>
+          </div>
+        </div>
+      </aside>
+
       <!-- Subtle bottom key hint during PLAY -->
       <footer class="hud hud-bottom" id="hudBottom" hidden>
         <div class="pill pill-hint">

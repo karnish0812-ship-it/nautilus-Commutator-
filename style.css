@@ -87,6 +87,83 @@ body {
   justify-content: center;
 }
 
+.hud-bottom-left {
+  left: 20px;
+  right: auto;
+  bottom: 16px;
+}
+
+.battery-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 196px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.34), 0 1px 0 rgba(255, 255, 255, 0.06) inset;
+}
+
+.battery-row {
+  display: grid;
+  grid-template-columns: 44px 1fr 38px;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.bat-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-dim);
+}
+
+.bat-track {
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.bat-fill {
+  display: block;
+  height: 100%;
+  width: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #0a8ca6 0%, #2ef2ff 100%);
+  box-shadow: 0 0 10px rgba(46, 242, 255, 0.48);
+  transition: width 80ms linear, background 180ms ease;
+}
+
+.bat-val {
+  font-size: 11px;
+  font-weight: 700;
+  text-align: right;
+  color: var(--cyan);
+}
+
+.battery-row[data-low="true"] .bat-fill {
+  background: linear-gradient(90deg, #c45f0a 0%, #ff5b6e 100%);
+  box-shadow: 0 0 12px rgba(255, 91, 110, 0.65);
+  animation: batPulse 0.9s ease-in-out infinite alternate;
+}
+
+.battery-row[data-low="true"] .bat-val,
+.battery-row[data-low="true"] .bat-label {
+  color: var(--danger);
+}
+
+@keyframes batPulse {
+  from { opacity: 0.72; }
+  to { opacity: 1; }
+}
+
 .hud-group {
   display: flex;
   align-items: center;

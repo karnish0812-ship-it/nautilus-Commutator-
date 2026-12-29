@@ -8,6 +8,7 @@ import {
   VENTS,
   ROTOR_CONFIG,
   FLOW_CONFIG,
+  BATTERY_CONFIG,
   INITIAL_STATE,
 } from "./config.js";
 
@@ -37,6 +38,12 @@ const dom = {
   btnPlay: document.getElementById("btnPlay"),
   btnMute: document.getElementById("btnMute"),
   btnRestart: document.getElementById("btnRestart"),
+  batARow: document.getElementById("batARow"),
+  batAFill: document.getElementById("batAFill"),
+  batAVal: document.getElementById("batAVal"),
+  batBRow: document.getElementById("batBRow"),
+  batBFill: document.getElementById("batBFill"),
+  batBVal: document.getElementById("batBVal"),
 };
 
 // Keep logical resolution locked at 1280x720 while honoring devicePixelRatio.
@@ -77,6 +84,14 @@ const gameState = {
   pulsePhase: 0,
   muted: false,
 
+  // Phase 04 dual battery gauge state (clamped 0-100, smoothly interpolated)
+  batteryA: BATTERY_CONFIG.initial,
+  batteryB: BATTERY_CONFIG.initial,
+  batteryATarget: BATTERY_CONFIG.initial,
+  batteryBTarget: BATTERY_CONFIG.initial,
+  idleTime: 0,
+  overheating: false,
+
   // Extension slots
   levels: [],
   interrupts: [],
@@ -115,6 +130,12 @@ const gameState = {
     this.flipFlash = 0;
     this.amberFlash = 0;
     this.pulsePhase = 0;
+    this.batteryA = BATTERY_CONFIG.initial;
+    this.batteryB = BATTERY_CONFIG.initial;
+    this.batteryATarget = BATTERY_CONFIG.initial;
+    this.batteryBTarget = BATTERY_CONFIG.initial;
+    this.idleTime = 0;
+    this.overheating = false;
     this.paused = false;
     this.activeInterrupt = null;
     sparkArcs.length = 0;
@@ -129,6 +150,7 @@ const gameState = {
     this.brushPolarity = -this.brushPolarity;
     this.flipCount += 1;
     this.flipFlash = 1;
+    this.idleTime = 0;
     spawnFlipSparks();
   },
 
@@ -259,6 +281,16 @@ function updateHUD() {
     dom.btnMute.classList.toggle("is-muted", gameState.muted);
     dom.btnMute.setAttribute("aria-pressed", String(gameState.muted));
   }
+
+  // Dual battery gauge HUD (clamped 0-100, warning when < 25%)
+  const batA = Math.round(Math.max(0, Math.min(100, gameState.batteryA)));
+  const batB = Math.round(Math.max(0, Math.min(100, gameState.batteryB)));
+  if (dom.batAFill) dom.batAFill.style.width = `${batA}%`;
+  if (dom.batAVal) dom.batAVal.textContent = `${batA}%`;
+  if (dom.batARow) dom.batARow.dataset.low = String(batA < BATTERY_CONFIG.lowThreshold);
+  if (dom.batBFill) dom.batBFill.style.width = `${batB}%`;
+  if (dom.batBVal) dom.batBVal.textContent = `${batB}%`;
+  if (dom.batBRow) dom.batBRow.dataset.low = String(batB < BATTERY_CONFIG.lowThreshold);
 }
 
 // ---------- Simulation Update (clamped dt <= 0.05s) ----------
@@ -318,8 +350,34 @@ function update(dt) {
   // Spin rotor gently in menu, calm Level 1 speed in play
   if (gameState.mode === STATES.PLAY && !gameState.paused) {
     gameState.elapsed += dt;
+    gameState.idleTime += dt;
     gameState.rotorAngle += ROTOR_CONFIG.baseSpinSpeed * dt;
     gameState.aligned = computeAlignment();
+
+    // Slow passive trickle recharge when idle and not overheating
+    if (gameState.idleTime >= BATTERY_CONFIG.idleDelay && !gameState.overheating) {
+      gameState.batteryATarget = Math.min(
+        100,
+        gameState.batteryATarget + BATTERY_CONFIG.trickleRate * dt
+      );
+      gameState.batteryBTarget = Math.min(
+        100,
+        gameState.batteryBTarget + BATTERY_CONFIG.trickleRate * dt
+      );
+    }
+
+    // Clamp targets and smoothly interpolate displayed values
+    gameState.batteryATarget = Math.max(0, Math.min(100, gameState.batteryATarget));
+    gameState.batteryBTarget = Math.max(0, Math.min(100, gameState.batteryBTarget));
+    const lerp = Math.min(1, dt * BATTERY_CONFIG.interpSpeed);
+    gameState.batteryA = Math.max(
+      0,
+      Math.min(100, gameState.batteryA + (gameState.batteryATarget - gameState.batteryA) * lerp)
+    );
+    gameState.batteryB = Math.max(
+      0,
+      Math.min(100, gameState.batteryB + (gameState.batteryBTarget - gameState.batteryB) * lerp)
+    );
 
     // DC Flow gauge (0-100): steady climb when aligned, slow drain when misaligned
     if (gameState.aligned) {
