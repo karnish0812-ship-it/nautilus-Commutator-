@@ -211,6 +211,17 @@ body {
   border-color: rgba(46, 242, 255, 0.28);
 }
 
+.pill-surge {
+  border-color: rgba(255, 170, 51, 0.72);
+  background: rgba(54, 24, 6, 0.72);
+  color: #ffe099;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  box-shadow: 0 0 14px rgba(255, 170, 51, 0.35);
+  animation: batPulse 0.65s ease-in-out infinite alternate;
+}
+
 .flow-gauge {
   width: 78px;
   height: 7px;

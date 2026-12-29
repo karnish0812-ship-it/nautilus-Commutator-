@@ -32,6 +32,7 @@ const dom = {
   hudDcFill: document.getElementById("hudDcFill"),
   hudFlowPill: document.querySelector(".pill-flow"),
   hudTime: document.getElementById("hudTime"),
+  hudSurge: document.getElementById("hudSurge"),
   hudBottom: document.getElementById("hudBottom"),
   overlay: document.getElementById("overlay"),
   overlayEyebrow: document.getElementById("overlayEyebrow"),
@@ -190,6 +191,10 @@ const gameState = {
   pistonOffset: 0,
   loseReason: "",
 
+  // Phase 18 Final Surge Climax (last 20s of Levels 3-5)
+  finalSurge: false,
+  sonarTickTimer: 0,
+
   // Extension slots
   levels: LEVELS,
   interrupts: [],
@@ -253,6 +258,8 @@ const gameState = {
     this.reversalWarning = 0;
     this.pistonOffset = 0;
     this.loseReason = "";
+    this.finalSurge = false;
+    this.sonarTickTimer = 0;
     dashTrail.length = 0;
     capacitorOrbs.length = 0;
     orbSpawnTimer = 4.0;
@@ -417,6 +424,20 @@ const audio = {
     osc.start(now);
     osc.stop(now + 0.23);
   },
+  playSonarTick() {
+    if (gameState.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(1040, now);
+    gain.gain.setValueAtTime(0.045, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.09);
+  },
 };
 
 function spawnFloatingPopup(text, x, y, color) {
@@ -565,6 +586,9 @@ function updateHUD() {
     dom.hudDcFill.style.width = `${pct}%`;
   }
   dom.hudTime.textContent = `${gameState.elapsed.toFixed(1).padStart(4, "0")}s`;
+  if (dom.hudSurge) {
+    dom.hudSurge.hidden = !(gameState.mode === STATES.PLAY && gameState.finalSurge);
+  }
   dom.hudState.textContent = gameState.paused ? "PAUSE" : gameState.mode;
   if (dom.hudFlowPill) {
     dom.hudFlowPill.dataset.aligned = String(gameState.aligned);
@@ -674,8 +698,22 @@ function update(dt) {
     const lvl = getActiveLevel();
     gameState.elapsed += dt;
     gameState.idleTime += dt;
+    // Phase 18: Final Surge Climax (last 20s of Levels 3-5)
+    gameState.finalSurge = lvl.id >= 3 && lvl.targetTime - gameState.elapsed <= 20;
+    const surgeMult = gameState.finalSurge ? 1.2 : 1.0;
     const speedMult = lvl.oscillateSpeed ? 1 + Math.sin(gameState.elapsed * 0.9) * 0.24 : 1;
-    gameState.rotorAngle += lvl.rotorSpeed * speedMult * gameState.rotorDir * dt;
+    gameState.rotorAngle += lvl.rotorSpeed * speedMult * surgeMult * gameState.rotorDir * dt;
+
+    // Tense sonar-style tick only when DC Flow < 30 or depth > 80
+    if (gameState.finalSurge && (gameState.dcFlow < 30 || gameState.depthPressure > 80)) {
+      gameState.sonarTickTimer -= dt;
+      if (gameState.sonarTickTimer <= 0) {
+        gameState.sonarTickTimer = 0.85;
+        audio.playSonarTick();
+      }
+    } else {
+      gameState.sonarTickTimer = 0.2;
+    }
     // Phase 12: Rotor reversals with 1.0s radial warning tick
     if (lvl.reversalInterval > 0) {
       if (gameState.reversalWarning > 0) {
