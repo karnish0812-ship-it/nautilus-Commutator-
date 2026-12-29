@@ -151,6 +151,34 @@ export const LEVELS = Object.freeze([
     arcLockDuration: 2.0, // amber overload for 2.0s
     arcPenaltyFlow: 12, // DC Flow hit when flipping onto locked node
     arcStunDuration: 0.3, // 0.3s input stun
+    ventSurgeInterval: 0,
+    ventSurgeWarn: 0,
+    ventSurgeBatDrain: 0,
+    ventSurgeDepthNudge: 0,
+  }),
+  Object.freeze({
+    id: 4,
+    name: "Vent Surge",
+    targetTime: 65, // 65s stage with Vent Surge every 15s
+    commutators: 1,
+    nodes: 3,
+    rotorSpeed: 0.92,
+    depthGradient: true,
+    dashPenalties: true,
+    climbRate: 17,
+    drainRate: 14,
+    depthRiseRate: 3.8,
+    ventPushRate: 16,
+    ventFlowCost: 9,
+    chevronThreshold: 65,
+    arcInterruptInterval: 14,
+    arcLockDuration: 2.0,
+    arcPenaltyFlow: 12,
+    arcStunDuration: 0.3,
+    ventSurgeInterval: 15, // thermal wave every 15s
+    ventSurgeWarn: 1.2, // dashed warning band 1.2s before impact
+    ventSurgeBatDrain: 10, // drains -10 Battery on impact
+    ventSurgeDepthNudge: 8, // nudges depth line up
   }),
 ]);
 

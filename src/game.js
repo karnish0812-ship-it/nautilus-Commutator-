@@ -130,6 +130,11 @@ const gameState = {
   inputStunTimer: 0,
   shakeTimer: 0,
 
+  // Phase 11 Vent Surge Pressure Wave Interrupt (Level 4+)
+  ventSurgeTimer: 15,
+  ventSurgeWarning: 0,
+  ventSurgeWaveY: -1,
+
   // Extension slots
   levels: LEVELS,
   interrupts: [],
@@ -185,6 +190,9 @@ const gameState = {
     this.lockedNodeTimer = 0;
     this.inputStunTimer = 0;
     this.shakeTimer = 0;
+    this.ventSurgeTimer = 15;
+    this.ventSurgeWarning = 0;
+    this.ventSurgeWaveY = -1;
     dashTrail.length = 0;
     this.paused = false;
     this.activeInterrupt = null;
@@ -645,6 +653,38 @@ function update(dt) {
           gameState.lockedNodeIndex = Math.floor(Math.random() * lvl.nodes);
           gameState.lockedNodeTimer = lvl.arcLockDuration;
           spawnFlipSparks();
+        }
+      }
+    }
+
+    // Phase 11: Vent Surge Pressure Wave Interrupt (Level 4+, paused cleanly on WIN/LOSE)
+    if (lvl.ventSurgeInterval > 0) {
+      if (gameState.ventSurgeWaveY >= 0) {
+        gameState.ventSurgeWaveY -= 560 * dt;
+        if (gameState.ventSurgeWaveY < -40) gameState.ventSurgeWaveY = -1;
+      }
+      if (gameState.ventSurgeWarning > 0) {
+        gameState.ventSurgeWarning -= dt;
+        if (gameState.ventSurgeWarning <= 0) {
+          gameState.ventSurgeWarning = 0;
+          gameState.ventSurgeWaveY = CANVAS.HEIGHT;
+          gameState.ventSurgeTimer = lvl.ventSurgeInterval;
+          // Drain -10 Battery (A then B) and nudge depth line up
+          let drain = lvl.ventSurgeBatDrain;
+          const takeA = Math.min(gameState.batteryATarget, drain);
+          gameState.batteryATarget = Math.max(0, gameState.batteryATarget - takeA);
+          drain -= takeA;
+          if (drain > 0) {
+            gameState.batteryBTarget = Math.max(0, gameState.batteryBTarget - drain);
+          }
+          gameState.depthPressure = Math.min(100, gameState.depthPressure + lvl.ventSurgeDepthNudge);
+          spawnFloatingPopup(`-${lvl.ventSurgeBatDrain}% BAT`, ROTOR_CONFIG.centerX, CANVAS.HEIGHT - 120, PALETTE.amberCore);
+          audio.playAlarm();
+        }
+      } else {
+        gameState.ventSurgeTimer -= dt;
+        if (gameState.ventSurgeTimer <= lvl.ventSurgeWarn) {
+          gameState.ventSurgeWarning = lvl.ventSurgeWarn;
         }
       }
     }
@@ -1381,6 +1421,37 @@ function drawArcLockRing() {
   ctx.restore();
 }
 
+function drawVentSurge() {
+  if (gameState.ventSurgeWarning > 0) {
+    const warnY = CANVAS.HEIGHT - 110;
+    ctx.save();
+    ctx.setLineDash([16, 12]);
+    ctx.strokeStyle = PALETTE.amber;
+    ctx.shadowColor = PALETTE.amber;
+    ctx.shadowBlur = 14;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, warnY);
+    ctx.lineTo(CANVAS.WIDTH, warnY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = PALETTE.amberCore;
+    ctx.font = "800 11px ui-monospace, Menlo, monospace";
+    ctx.textAlign = "center";
+    ctx.fillText("VENT SURGE INCOMING", CANVAS.WIDTH * 0.5, warnY - 10);
+    ctx.restore();
+  }
+  if (gameState.ventSurgeWaveY >= 0) {
+    ctx.save();
+    const grad = ctx.createLinearGradient(0, gameState.ventSurgeWaveY, 0, gameState.ventSurgeWaveY + 56);
+    grad.addColorStop(0, "rgba(255, 224, 153, 0.55)");
+    grad.addColorStop(1, "rgba(46, 242, 255, 0)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, gameState.ventSurgeWaveY, CANVAS.WIDTH, 56);
+    ctx.restore();
+  }
+}
+
 function render() {
   const t = gameState.ambientTime;
   const shaking = gameState.shakeTimer > 0;
@@ -1392,6 +1463,7 @@ function render() {
   drawAbyssalBackdrop(t);
   drawBioluminescentVents(t);
   drawDepthGradient(t);
+  drawVentSurge();
   drawBallastCable();
   drawTwoNodeRig(t);
   drawArcLockRing();
