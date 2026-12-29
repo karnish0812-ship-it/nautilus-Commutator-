@@ -201,7 +201,11 @@ const gameState = {
     this.flipCount += 1;
     this.flipFlash = 1;
     this.idleTime = 0;
+    audio.unlock();
+    audio.playClick();
     spawnFlipSparks();
+    spawnSparkBurst(ROTOR_CONFIG.centerX - ROTOR_CONFIG.brushRadius, ROTOR_CONFIG.centerY, this.brushPolarity > 0);
+    spawnSparkBurst(ROTOR_CONFIG.centerX + ROTOR_CONFIG.brushRadius, ROTOR_CONFIG.centerY, this.brushPolarity <= 0);
   },
 
   triggerDash() {
@@ -209,6 +213,8 @@ const gameState = {
     const totalBattery = this.batteryATarget + this.batteryBTarget;
     if (totalBattery <= 0) {
       this.lowPowerFlash = DASH_CONFIG.lowPowerFlash;
+      audio.unlock();
+      audio.playAlarm();
       return false;
     }
 
@@ -220,6 +226,9 @@ const gameState = {
     if (remaining > 0) {
       this.batteryBTarget = Math.max(0, this.batteryBTarget - remaining);
     }
+    audio.unlock();
+    audio.playDash();
+    spawnFloatingPopup(`-${DASH_CONFIG.cost}% BAT`, ROTOR_CONFIG.centerX, ROTOR_CONFIG.centerY - 72, PALETTE.amberCore);
 
     // Snap brush contacts across nodes with afterimage trail + brief invulnerability
     const { centerX: cx, centerY: cy, brushRadius } = ROTOR_CONFIG;
@@ -257,11 +266,98 @@ const gameState = {
 
 window.gameState = gameState;
 
-// ---------- Ambient Particles, Flip Sparks & Dash Trail ----------
+// ---------- Ambient Particles, Flip Sparks, Popups & Dash Trail ----------
 const bubbles = [];
 const marineSnow = [];
 const sparkArcs = [];
+const sparkParticles = [];
+const floatingPopups = [];
 const dashTrail = [];
+
+// ---------- Phase 10: Safe Web Audio Synthesizer ----------
+const audio = {
+  ctx: null,
+  unlock() {
+    if (this.ctx) {
+      if (this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
+      return;
+    }
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (AudioCtx) this.ctx = new AudioCtx();
+  },
+  playClick() {
+    if (gameState.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(640, now);
+    osc.frequency.exponentialRampToValueAtTime(190, now + 0.055);
+    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.065);
+  },
+  playDash() {
+    if (gameState.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = "sawtooth";
+    osc.frequency.setValueAtTime(280, now);
+    osc.frequency.exponentialRampToValueAtTime(920, now + 0.14);
+    gain.gain.setValueAtTime(0.06, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.19);
+  },
+  playAlarm() {
+    if (gameState.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(220, now);
+    gain.gain.setValueAtTime(0.04, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.23);
+  },
+};
+
+function spawnFloatingPopup(text, x, y, color) {
+  floatingPopups.push({
+    text,
+    x,
+    y,
+    vy: -38,
+    life: 0.85,
+    maxLife: 0.85,
+    color,
+  });
+}
+
+function spawnSparkBurst(x, y, isCyan) {
+  for (let i = 0; i < 8; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const speed = 45 + Math.random() * 110;
+    sparkParticles.push({
+      x,
+      y,
+      vx: Math.cos(a) * speed,
+      vy: Math.sin(a) * speed,
+      life: 0.28 + Math.random() * 0.2,
+      maxLife: 0.48,
+      color: isCyan ? PALETTE.cyanCore : PALETTE.amberCore,
+    });
+  }
+}
 
 function createBubble(vent) {
   return {
@@ -422,6 +518,19 @@ function update(dt) {
   for (let i = dashTrail.length - 1; i >= 0; i--) {
     dashTrail[i].life -= dt;
     if (dashTrail[i].life <= 0) dashTrail.splice(i, 1);
+  }
+  for (let i = sparkParticles.length - 1; i >= 0; i--) {
+    const p = sparkParticles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.life -= dt;
+    if (p.life <= 0) sparkParticles.splice(i, 1);
+  }
+  for (let i = floatingPopups.length - 1; i >= 0; i--) {
+    const f = floatingPopups[i];
+    f.y += f.vy * dt;
+    f.life -= dt;
+    if (f.life <= 0) floatingPopups.splice(i, 1);
   }
 
   // Update spark arcs
@@ -1019,6 +1128,31 @@ function drawTwoNodeRig(t) {
   drawSparkArcs();
 }
 
+function drawParticlesAndPopups() {
+  for (const p of sparkParticles) {
+    const alpha = Math.max(0, p.life / p.maxLife);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 2.2 * alpha + 0.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  for (const f of floatingPopups) {
+    const alpha = Math.max(0, f.life / f.maxLife);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.font = "800 13px ui-monospace, Menlo, monospace";
+    ctx.textAlign = "center";
+    ctx.fillStyle = f.color;
+    ctx.shadowColor = f.color;
+    ctx.shadowBlur = 10;
+    ctx.fillText(f.text, f.x, f.y);
+    ctx.restore();
+  }
+}
+
 function drawVignette() {
   const vig = ctx.createRadialGradient(
     CANVAS.WIDTH * 0.5,
@@ -1032,6 +1166,26 @@ function drawVignette() {
   vig.addColorStop(1, "rgba(0, 4, 10, 0.56)");
   ctx.fillStyle = vig;
   ctx.fillRect(0, 0, CANVAS.WIDTH, CANVAS.HEIGHT);
+
+  // Pulsing cyan vignette when DC Flow hits 90%+
+  if (gameState.mode === STATES.PLAY && gameState.dcFlow >= 90) {
+    const pulse = 0.08 + Math.sin(gameState.ambientTime * 5) * 0.05;
+    ctx.save();
+    ctx.strokeStyle = `rgba(46, 242, 255, ${pulse * 3.5})`;
+    ctx.lineWidth = 10;
+    ctx.strokeRect(5, 5, CANVAS.WIDTH - 10, CANVAS.HEIGHT - 10);
+    ctx.restore();
+  }
+
+  // Red border warning below 20% DC Flow
+  if (gameState.mode === STATES.PLAY && gameState.dcFlow < 20) {
+    const pulse = 0.35 + Math.sin(gameState.ambientTime * 9) * 0.25;
+    ctx.save();
+    ctx.strokeStyle = `rgba(255, 91, 110, ${pulse})`;
+    ctx.lineWidth = 8;
+    ctx.strokeRect(4, 4, CANVAS.WIDTH - 8, CANVAS.HEIGHT - 8);
+    ctx.restore();
+  }
 }
 
 function drawBallastCable() {
@@ -1242,6 +1396,7 @@ function render() {
   drawTwoNodeRig(t);
   drawArcLockRing();
   drawDashTrailAndBadge();
+  drawParticlesAndPopups();
   drawMarineSnow();
 
   if (typeof gameState.hooks.onRender === "function") {
