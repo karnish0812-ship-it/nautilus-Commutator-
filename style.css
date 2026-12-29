@@ -427,6 +427,19 @@ kbd {
   justify-content: center;
 }
 
+.controls-legend {
+  margin: 0 0 18px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-dim);
+  letter-spacing: 0.04em;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
 .level-select {
   display: flex;
   gap: 8px;
