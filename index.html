@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>G1099 · Nautilus Commutator</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="viewport" aria-label="Nautilus Commutator Game Viewport">
+    <div class="stage">
+      <canvas id="gameCanvas" width="1280" height="720"></canvas>
+
+      <!-- Minimal Glass HUD Pills (no overlap) -->
+      <header class="hud hud-top" aria-live="polite">
+        <div class="hud-group hud-left">
+          <div class="pill pill-brand">
+            <span class="dot dot-cyan"></span>
+            <span class="label">G1099</span>
+          </div>
+          <div class="pill" id="hudState">MENU</div>
+          <div class="pill pill-mono" id="hudLevel">L01</div>
+        </div>
+
+        <div class="hud-group hud-center">
+          <div class="pill pill-metric">
+            <span class="metric-key">SYNC</span>
+            <span class="metric-val" id="hudSync">0%</span>
+          </div>
+          <div class="pill pill-metric">
+            <span class="metric-key">HULL</span>
+            <span class="metric-val" id="hudHull">100%</span>
+          </div>
+        </div>
+
+        <div class="hud-group hud-right">
+          <div class="pill pill-mono" id="hudTime">00.0s</div>
+          <button type="button" class="pill pill-btn" id="btnRestart" title="Restart (R)">
+            <kbd>R</kbd>
+          </button>
+        </div>
+      </header>
+
+      <!-- State Overlay (MENU / WIN / LOSE) -->
+      <section class="overlay" id="overlay" data-state="MENU">
+        <div class="overlay-card">
+          <p class="eyebrow" id="overlayEyebrow">G1099 · TRENCH RIG</p>
+          <h1 class="title" id="overlayTitle">NAUTILUS<br />COMMUTATOR</h1>
+          <p class="subtitle" id="overlaySubtitle">1280×720 · CORE ONLINE</p>
+          <div class="overlay-actions">
+            <button type="button" class="btn-play" id="btnPlay">PLAY</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Subtle bottom key hint during PLAY -->
+      <footer class="hud hud-bottom" id="hudBottom" hidden>
+        <div class="pill pill-hint">
+          <kbd>R</kbd><span>RESTART</span>
+          <span class="sep">·</span>
+          <kbd>P</kbd><span>PAUSE</span>
+        </div>
+      </footer>
+    </div>
+  </main>
+
+  <script type="module" src="src/game.js"></script>
+</body>
+</html>
